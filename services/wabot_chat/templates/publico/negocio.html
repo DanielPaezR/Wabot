@@ -56,6 +56,14 @@
         {% endif %}
       </div>
       {% if negocio.descripcion %}<p class="descripcion recortada" id="descripcion">{{ negocio.descripcion }}</p>{% endif %}
+      {% if negocio.redes %}
+      <div class="redes-perfil">
+        {% if negocio.redes.instagram %}<a href="{{ negocio.redes.instagram if negocio.redes.instagram.startswith('http') else 'https://instagram.com/' ~ negocio.redes.instagram.lstrip('@') }}" target="_blank" rel="noopener" aria-label="Instagram">{{ ic('instagram') }}<span>@{{ negocio.redes.instagram.rstrip('/').split('/')[-1].lstrip('@') }}</span></a>{% endif %}
+        {% if negocio.redes.tiktok %}<a href="{{ negocio.redes.tiktok if negocio.redes.tiktok.startswith('http') else 'https://tiktok.com/@' ~ negocio.redes.tiktok.lstrip('@') }}" target="_blank" rel="noopener" aria-label="TikTok">{{ ic('tiktok') }}<span>@{{ negocio.redes.tiktok.rstrip('/').split('/')[-1].lstrip('@') }}</span></a>{% endif %}
+        {% if negocio.redes.facebook %}<a href="{{ negocio.redes.facebook if negocio.redes.facebook.startswith('http') else 'https://facebook.com/' ~ negocio.redes.facebook }}" target="_blank" rel="noopener" aria-label="Facebook">{{ ic('facebook') }}<span>Facebook</span></a>{% endif %}
+        {% if negocio.redes.sitio_web %}<a href="{{ negocio.redes.sitio_web if negocio.redes.sitio_web.startswith('http') else 'https://' ~ negocio.redes.sitio_web }}" target="_blank" rel="noopener" aria-label="Web">{{ ic('globo') }}<span>{{ negocio.redes.sitio_web.split('//')[-1].rstrip('/') }}</span></a>{% endif %}
+      </div>
+      {% endif %}
       <div class="acciones-principales">
         <button class="boton boton-primario boton-grande" type="button" data-reservar>{{ ic('calendar') }}{{ t('reservar_cita') }}</button>
         <div class="acciones-secundarias">
@@ -154,17 +162,6 @@
           {% if negocio.politicas.pagos %}<h3>{{ ic('tag') }}{{ t('pagos') }}</h3><p>{{ negocio.politicas.pagos }}</p>{% endif %}
           {% if negocio.politicas.cancelacion %}<h3>{{ ic('calendar') }}{{ t('cancelaciones') }}</h3><p>{{ negocio.politicas.cancelacion }}</p>{% endif %}
           {% if negocio.politicas.retrasos %}<h3>{{ ic('clock') }}{{ t('puntualidad') }}</h3><p>{{ negocio.politicas.retrasos }}</p>{% endif %}
-        </div>
-        {% endif %}
-        {% if negocio.redes %}
-        <div class="info-bloque">
-          <h3>{{ ic('share') }}{{ t('redes') }}</h3>
-          <div class="redes">
-            {% if negocio.redes.instagram %}<a href="{{ negocio.redes.instagram if negocio.redes.instagram.startswith('http') else 'https://instagram.com/' ~ negocio.redes.instagram.lstrip('@') }}" target="_blank" rel="noopener">{{ ic('instagram') }}@{{ negocio.redes.instagram.rstrip('/').split('/')[-1].lstrip('@') }}</a>{% endif %}
-            {% if negocio.redes.tiktok %}<a href="{{ negocio.redes.tiktok if negocio.redes.tiktok.startswith('http') else 'https://tiktok.com/@' ~ negocio.redes.tiktok.lstrip('@') }}" target="_blank" rel="noopener">{{ ic('tiktok') }}@{{ negocio.redes.tiktok.rstrip('/').split('/')[-1].lstrip('@') }}</a>{% endif %}
-            {% if negocio.redes.facebook %}<a href="{{ negocio.redes.facebook if negocio.redes.facebook.startswith('http') else 'https://facebook.com/' ~ negocio.redes.facebook }}" target="_blank" rel="noopener">Facebook</a>{% endif %}
-            {% if negocio.redes.sitio_web %}<a href="{{ negocio.redes.sitio_web if negocio.redes.sitio_web.startswith('http') else 'https://' ~ negocio.redes.sitio_web }}" target="_blank" rel="noopener">Web</a>{% endif %}
-          </div>
         </div>
         {% endif %}
         {% if opiniones %}
