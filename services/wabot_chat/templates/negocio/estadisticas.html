@@ -913,7 +913,8 @@ function calcularMetricas(citas) {
 
 // ── KPIs ─────────────────────────────────────────────────────────
 function delta(curr, prev) {
-    if (!prev || prev === 0) return { txt: 'Nuevo', cls: 'delta-flat' };
+    curr = Number(curr) || 0; prev = Number(prev) || 0;
+    if (!prev) return { txt: 'Nuevo', cls: 'delta-flat' };
     var pct = Math.round(((curr - prev) / prev) * 100);
     if (pct > 0)  return { txt: '+' + pct + '%', cls: 'delta-up' };
     if (pct < 0)  return { txt: pct + '%',        cls: 'delta-down' };
@@ -929,7 +930,14 @@ function setKpi(idVal, idDelta, idCmp, val, valPrev, fmt, cmpText) {
     if (cmpText) document.getElementById(idCmp).textContent = cmpText;
 }
 
-function fmt$(v) { return '$' + (v||0).toLocaleString('es-CO'); }
+// Dinero en la moneda del negocio (Afl. en Aruba, $ en Colombia). Los montos pueden venir como texto ("305.00").
+var MONEDA_SIMBOLO = {{ moneda_simbolo|tojson|safe }};
+function dinero(v) {
+    var n = Number(v) || 0;
+    var txt = Number.isInteger(n) ? n.toLocaleString('es-CO') : n.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return MONEDA_SIMBOLO + txt;
+}
+function fmt$(v) { return dinero(v); }
 function fmtN(v) { return (v||0).toLocaleString('es-CO'); }
 function fmtP(v) { return (v||0) + '%'; }
 

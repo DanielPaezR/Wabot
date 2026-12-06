@@ -871,7 +871,7 @@ function calcDias(citas) {
 function actualizarPerfil(cr, met) {
     var total = cr.total_citas || 0;
     var ing   = cr.ingresos_totales || 0;
-    document.getElementById('profileSub').textContent = total + ' citas · $' + Number(ing).toLocaleString('es-CO') + ' en el período';
+    document.getElementById('profileSub').textContent = total + ' citas · ' + dinero(ing) + ' en el período';
 
     var chips = [];
     var tasa = total > 0 ? Math.round(((cr.citas_confirmadas||0)+(cr.citas_completadas||0))/total*100) : 0;
@@ -885,7 +885,8 @@ function actualizarPerfil(cr, met) {
 
 // ── KPIs ──────────────────────────────────────────────────────────
 function delta(c, p) {
-    if (!p || p === 0) return { txt: 'Nuevo', cls: 'delta-flat' };
+    c = Number(c) || 0; p = Number(p) || 0;
+    if (!p) return { txt: 'Nuevo', cls: 'delta-flat' };
     var pct = Math.round(((c-p)/p)*100);
     if (pct > 0) return { txt: '+'+pct+'%', cls: 'delta-up' };
     if (pct < 0) return { txt: pct+'%',    cls: 'delta-down' };
@@ -898,7 +899,14 @@ function setKpi(vId, dId, cId, val, prev, fmt, cmp) {
     el.textContent = d.txt; el.className = 'kpi-delta '+d.cls;
     if (cmp && cId) document.getElementById(cId).textContent = cmp;
 }
-function fmt$(v)  { return '$'+(v||0).toLocaleString('es-CO'); }
+// Dinero en la moneda del negocio (Afl. en Aruba, $ en Colombia). Los montos pueden venir como texto ("305.00").
+var MONEDA_SIMBOLO = {{ moneda_simbolo|tojson|safe }};
+function dinero(v) {
+    var n = Number(v) || 0;
+    var txt = Number.isInteger(n) ? n.toLocaleString('es-CO') : n.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return MONEDA_SIMBOLO + txt;
+}
+function fmt$(v) { return dinero(v); }
 function fmtN(v)  { return (v||0).toLocaleString('es-CO'); }
 function fmtP(v)  { return (v||0)+'%'; }
 

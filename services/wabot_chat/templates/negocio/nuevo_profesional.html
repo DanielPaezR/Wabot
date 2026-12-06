@@ -286,7 +286,7 @@
                             {% for servicio in servicios %}
                             <div class="checkbox-group">
                                 <input type="checkbox" id="servicio_{{ servicio.id }}" name="servicios" value="{{ servicio.id }}">
-                                <label for="servicio_{{ servicio.id }}">{{ servicio.nombre }} - {{ servicio.duracion }}min - ${{ servicio.precio }}</label>
+                                <label for="servicio_{{ servicio.id }}">{{ servicio.nombre }} - {{ servicio.duracion }}min - {{ precio(servicio.precio) }}</label>
                             </div>
                             {% endfor %}
                             {% if not servicios %}

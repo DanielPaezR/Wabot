@@ -306,6 +306,17 @@ def tojson_filter(value):
 # =============================================================================
 
 @app.context_processor
+def inject_moneda():
+    """Moneda del negocio en sesión para los paneles: {{ precio(x) }} en Jinja y MONEDA_SIMBOLO en JS."""
+    moneda = publico.moneda_negocio(session.get('negocio_id')) if session.get('negocio_id') else 'COP'
+
+    def precio(valor):
+        return publico.formatear_precio(valor, moneda)
+
+    return {'moneda_negocio': moneda, 'moneda_simbolo': publico.simbolo_moneda(moneda), 'precio': precio}
+
+
+@app.context_processor
 def utility_processor():
     """Agregar funciones útiles a todos los templates"""
     def now():

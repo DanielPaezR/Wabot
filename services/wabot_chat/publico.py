@@ -121,6 +121,23 @@ def simbolo_moneda(moneda):
     return {'COP': '$', 'USD': 'US$', 'EUR': '€', 'AWG': 'Afl. '}.get(str(moneda or 'COP').upper(), '$')
 
 
+def moneda_negocio(negocio_id):
+    """La moneda en que cobra el negocio: la más usada en sus servicios activos (COP si no tiene)."""
+    if not negocio_id:
+        return 'COP'
+    conn = _conn()
+    try:
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        cur.execute('''SELECT UPPER(COALESCE(moneda, 'COP')) AS moneda FROM servicios WHERE negocio_id = %s AND activo = TRUE
+                       GROUP BY 1 ORDER BY COUNT(*) DESC LIMIT 1''', (negocio_id,))
+        fila = cur.fetchone()
+        return (fila['moneda'] if fila else None) or 'COP'
+    except Exception:
+        return 'COP'
+    finally:
+        conn.close()
+
+
 def formatear_precio(valor, moneda='COP'):
     try:
         numero = float(valor or 0)

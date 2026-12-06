@@ -839,7 +839,7 @@
                 <div class="stat-pill-label">Citas<br>hoy</div>
             </div>
             <div class="stat-pill" style="background:var(--wb-ok-soft);">
-                <div class="stat-pill-num" style="color:var(--success);">${{ ganancia_estimada }}</div>
+                <div class="stat-pill-num" style="color:var(--success);">{{ precio(ganancia_estimada) }}</div>
                 <div class="stat-pill-label" style="color:var(--wb-ok-text);">Ganancia<br>estimada</div>
             </div>
         </div>
@@ -916,7 +916,7 @@
                                                 <div class="cita-servicio">{{ cita.servicio_nombre }}</div>
                                             </div>
                                             <div style="display:flex; align-items:center; gap:6px;">
-                                                <span class="cita-precio">${{ cita.precio }}</span>
+                                                <span class="cita-precio">{{ precio(cita.precio) }}</span>
                                                 {% if cita.estado == 'cancelado' %}
                                                     <span class="cita-estado-tag tag-cancelado">Cancelada</span>
                                                 {% elif cita.estado == 'completado' %}

@@ -271,7 +271,7 @@
                         <option value="">Seleccionar servicio</option>
                         {% for servicio in servicios %}
                             <option value="{{ servicio.id }}">
-                                {{ servicio.nombre }} - ${{ "{:,.0f}".format(servicio.precio) }}
+                                {{ servicio.nombre }} - {{ precio(servicio.precio) }}
                             </option>
                         {% endfor %}
                     </select>

@@ -329,7 +329,7 @@ def api_dia():
                        'citas': len([c for c in mias if c['estado'] != 'cancelado'])})
 
     activas = [c for c in citas if c['estado'] in ('confirmado', 'completado')]
-    moneda = 'COP'
+    moneda = publico.moneda_negocio(q['negocio_id'])
     resumen = {
         'citas': len(activas),
         'completadas': len([c for c in citas if c['estado'] == 'completado']),

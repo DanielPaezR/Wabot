@@ -194,7 +194,7 @@
                             <span class="cita-date">{{ cita.fecha }} {{ cita.hora }}</span>
                             <span> | {{ cita.cliente_telefono }}</span>
                             <span> | {{ cita.servicio_nombre }}</span>
-                            <span> | ${{ cita.precio }}</span>
+                            <span> | {{ precio(cita.precio) }}</span>
                         </div>
                     </div>
                     <span class="estado-badge estado-{{ cita.estado }}">{{ cita.estado }}</span>

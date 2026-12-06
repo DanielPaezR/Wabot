@@ -308,7 +308,7 @@
                     <p><strong>Cliente:</strong> {{ cita.cliente_nombre }}</p>
                     <p><strong>Teléfono:</strong> {{ cita.telefono or cita.cliente_telefono }}</p>
                     <p><strong>Servicio actual:</strong> {{ cita.servicio_nombre }}</p>
-                    <p><strong>Precio actual:</strong> ${{ "{:,.0f}".format(cita.precio|int) }}</p>
+                    <p><strong>Precio actual:</strong> {{ precio(cita.precio) }}</p>
                     <p><strong>Duración actual:</strong> {{ cita.duracion }} minutos</p>
                     <p><strong>Estado:</strong> {{ cita.estado|title }}</p>
                 </div>
