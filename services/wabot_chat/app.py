@@ -103,6 +103,10 @@ except Exception as _e:
 import agenda
 app.register_blueprint(agenda.bp)
 
+# Importar un negocio completo desde un .zip (Admin > Negocios > Importar negocio)
+import importar_negocio
+app.register_blueprint(importar_negocio.bp)
+
 @app.after_request
 def add_security_headers(response):
     response.headers['X-Content-Type-Options'] = 'nosniff'

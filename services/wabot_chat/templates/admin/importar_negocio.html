@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="es" data-bs-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Importar negocio · Wabot Admin</title>
+  <meta name="theme-color" content="#0a0a0d">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/wabot-ui.css') }}?v=3">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/wabot-panel.css') }}?v=3">
+  <style>
+    body { background: var(--wb-bg); font-family: var(--wb-font); color: var(--wb-text); }
+    .imp { max-width: 820px; margin: 0 auto; padding: 24px 16px 60px; display: grid; gap: 16px; }
+    .imp-pasos { display: flex; gap: 8px; flex-wrap: wrap; }
+    .imp-pasos span { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 600;
+      color: var(--wb-text-3); border: 1px solid var(--wb-line); }
+    .imp-pasos span.activo { color: var(--wb-text); border-color: var(--wb-accent-line); background: var(--wb-accent-soft); }
+    .imp-pasos b { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; background: var(--wb-surface-3); }
+    .imp-pasos span.activo b { background: var(--wb-accent); color: var(--wb-accent-ink); }
+    .imp .wb-card { padding: 22px 24px; }
+    .imp table.lista th:first-child, .imp table.lista td:first-child { padding-left: 0; }
+    .imp h2 { font-family: var(--wb-display); font-weight: 600; font-size: 24px; margin: 0 0 6px; }
+    .imp p.sub { color: var(--wb-text-2); margin: 0; }
+    .soltar { display: grid; place-items: center; gap: 10px; text-align: center; padding: 38px 20px; border: 2px dashed var(--wb-line-strong);
+      border-radius: var(--wb-r-lg); cursor: pointer; transition: border-color .2s, background .2s; }
+    .soltar:hover, .soltar.encima { border-color: var(--wb-accent); background: var(--wb-accent-soft); }
+    .soltar svg { width: 40px; height: 40px; stroke: var(--wb-accent); fill: none; stroke-width: 1.6; }
+    .soltar strong { font-size: 16px; }
+    .soltar small { color: var(--wb-text-3); }
+    .soltar input { display: none; }
+    .nombre-archivo { color: var(--wb-accent); font-weight: 600; }
+    .filas { display: grid; gap: 0; }
+    .filas div { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--wb-line); font-size: 14.5px; }
+    .filas div:last-child { border-bottom: 0; }
+    .filas span:first-child { color: var(--wb-text-3); }
+    .filas span:last-child { text-align: right; }
+    table.lista { width: 100%; border-collapse: collapse; font-size: 14px; }
+    table.lista th { text-align: left; color: var(--wb-text-3); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; padding: 6px 8px 8px 0; }
+    table.lista td { padding: 9px 8px 9px 0; border-top: 1px solid var(--wb-line); vertical-align: top; }
+    .etq { display: inline-block; font-size: 11.5px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: var(--wb-surface-3); color: var(--wb-text-2); margin: 2px 4px 2px 0; }
+    .etq.ok { background: var(--wb-ok-soft); color: var(--wb-ok); }
+    .acciones { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+    .clave { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 15px; background: var(--wb-bg); border: 1px solid var(--wb-line-strong);
+      padding: 6px 10px; border-radius: 8px; user-select: all; }
+    .grande { font-family: var(--wb-display); font-size: 30px; font-weight: 600; margin: 4px 0; }
+    .enlace-final { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 17px; font-weight: 600; word-break: break-all; }
+    .enlace-final a { color: var(--wb-accent); }
+    .aviso-caja { padding: 12px 14px; border-radius: var(--wb-r); background: var(--wb-warn-soft); border: 1px solid var(--wb-warn-line); color: var(--wb-warn-text); font-size: 14px; }
+    @media (max-width: 640px) { .filas div { flex-direction: column; gap: 2px; } .filas span:last-child { text-align: left; } }
+  </style>
+</head>
+<body class="wb-panel">
+  {% from '_panel_header.html' import panel_header with context %}
+  {% call panel_header('admin', 'negocios', 'Importar negocio', volver=url_for('admin_negocios')) %}
+    <a class="wb-btn wb-btn-ghost" href="{{ url_for('importar.plantilla') }}">Descargar plantilla</a>
+  {% endcall %}
+
+  <main class="imp">
+    <div class="imp-pasos">
+      <span class="{% if paso == 'subir' %}activo{% endif %}"><b>1</b>Subir el .zip</span>
+      <span class="{% if paso == 'revisar' %}activo{% endif %}"><b>2</b>Revisar</span>
+      <span class="{% if paso == 'listo' %}activo{% endif %}"><b>3</b>Listo</span>
+    </div>
+
+    {% with mensajes = get_flashed_messages(with_categories=true) %}
+      {% for cat, m in mensajes %}<div class="wb-alert wb-alert-{{ 'error' if cat == 'error' else 'success' }}">{{ m }}</div>{% endfor %}
+    {% endwith %}
+
+    {% if paso == 'subir' %}
+    <section class="wb-card">
+      <h2>Crea un negocio completo en un paso</h2>
+      <p class="sub">Sube el .zip con <strong>datos.json</strong> y la carpeta <strong>fotos/</strong>. Antes de crear nada vas a ver un resumen para confirmar.</p>
+      <form method="post" enctype="multipart/form-data" id="form-subir" style="margin-top:18px; display:grid; gap:14px">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="accion" value="revisar">
+        <label class="soltar" id="soltar">
+          <svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+          <strong>Toca para elegir el .zip o arrástralo aquí</strong>
+          <small>Máximo 40 MB · <span class="nombre-archivo" id="nombre-archivo"></span></small>
+          <input type="file" name="paquete" id="paquete" accept=".zip,application/zip" required>
+        </label>
+        <div class="acciones"><button class="wb-btn wb-btn-primary" type="submit" id="b-revisar" disabled>Revisar</button></div>
+      </form>
+    </section>
+    <section class="wb-card">
+      <p class="sub">¿Primera vez? Descarga la <a href="{{ url_for('importar.plantilla') }}" style="color:var(--wb-accent)">plantilla</a>: trae un datos.json de ejemplo con todo lo que se puede configurar (idiomas, servicio a domicilio, traducciones, horario con almuerzo…) y las instrucciones.</p>
+    </section>
+    <script>
+      (function () {
+        const input = document.getElementById('paquete'), zona = document.getElementById('soltar');
+        const boton = document.getElementById('b-revisar'), nombre = document.getElementById('nombre-archivo');
+        const mostrar = () => { const f = input.files[0]; nombre.textContent = f ? f.name : ''; boton.disabled = !f; };
+        input.addEventListener('change', mostrar);
+        ['dragenter', 'dragover'].forEach((e) => zona.addEventListener(e, (ev) => { ev.preventDefault(); zona.classList.add('encima'); }));
+        ['dragleave', 'drop'].forEach((e) => zona.addEventListener(e, (ev) => { ev.preventDefault(); zona.classList.remove('encima'); }));
+        zona.addEventListener('drop', (ev) => { if (ev.dataTransfer.files.length) { input.files = ev.dataTransfer.files; mostrar(); } });
+        document.getElementById('form-subir').addEventListener('submit', () => { boton.disabled = true; boton.textContent = 'Revisando…'; });
+      })();
+    </script>
+
+    {% elif paso == 'revisar' %}
+    <section class="wb-card">
+      <h2>{{ r.nombre }}</h2>
+      <p class="sub">{% if existe %}Ya existe un negocio con el enlace <strong>/{{ r.slug }}</strong>: se va a <strong>actualizar</strong> (no se duplica nada ni se cambian contraseñas).{% else %}Se va a crear un negocio nuevo.{% endif %}</p>
+      <div class="filas" style="margin-top:14px">
+        <div><span>Enlace</span><span>/{{ r.slug }}</span></div>
+        <div><span>Tipo</span><span>{{ r.tipo }}</span></div>
+        <div><span>País y zona horaria</span><span>{{ r.pais }} · {{ r.zona_horaria }}</span></div>
+        <div><span>WhatsApp</span><span>{{ r.whatsapp }}</span></div>
+        <div><span>Ubicación</span><span>{% if r.a_domicilio %}<span class="etq ok">A domicilio</span> {{ r.zona }}{% else %}{{ r.direccion or '—' }}{% endif %}</span></div>
+        <div><span>Idiomas</span><span>{% for i in r.idiomas %}<span class="etq">{{ i }}</span>{% endfor %}{% if r.traducciones %} · traducciones: {{ r.traducciones|join(', ') }}{% endif %}</span></div>
+        <div><span>Dueño</span><span>{{ r.dueno.nombre }} · {{ r.dueno.email }}</span></div>
+      </div>
+    </section>
+    <section class="wb-card">
+      <h3 style="margin:0 0 8px">Horario</h3>
+      <div class="filas">{% for dia, txt in r.horario %}<div><span>{{ dia }}</span><span>{{ txt }}</span></div>{% endfor %}</div>
+    </section>
+    <section class="wb-card">
+      <h3 style="margin:0 0 8px">Servicios ({{ r.moneda }})</h3>
+      <table class="lista">
+        <tr><th>Servicio</th><th>Duración</th><th>Precio</th></tr>
+        {% for s in r.servicios %}
+        <tr><td><strong>{{ s.nombre }}</strong>{% if s.descripcion %}<br><small style="color:var(--wb-text-3)">{{ s.descripcion }}</small>{% endif %}</td>
+            <td>{{ s.duracion }} min</td>
+            <td>{{ '%g'|format(s.precio) }}{% if s.precio_maximo %} – {{ '%g'|format(s.precio_maximo) }}{% elif s.tipo_precio == 'desde' %} (desde){% endif %}</td></tr>
+        {% endfor %}
+      </table>
+    </section>
+    <section class="wb-card">
+      <h3 style="margin:0 0 8px">Equipo</h3>
+      <table class="lista">
+        <tr><th>Nombre</th><th>Acceso</th><th>Fotos</th></tr>
+        {% for p in r.equipo %}
+        <tr><td><strong>{{ p.nombre }}</strong>{% if p.especialidad %}<br><small style="color:var(--wb-text-3)">{{ p.especialidad }}</small>{% endif %}</td>
+            <td>{% if p.es_el_dueno %}Usa el usuario del dueño{% elif p.email %}{{ p.email }}{% else %}<small style="color:var(--wb-text-3)">sin usuario</small>{% endif %}</td>
+            <td>{{ (p.trabajos or [])|length }} trabajos</td></tr>
+        {% endfor %}
+      </table>
+    </section>
+    <section class="wb-card">
+      <div class="filas">
+        <div><span>Fotos en el .zip</span><span>{{ fotos }}</span></div>
+        <div><span>Subir fotos a Cloudinary</span><span>{% if r.nube %}<span class="etq ok">Sí</span>{% else %}<span class="etq">No configurado</span>{% endif %}</span></div>
+      </div>
+      {% if r.fotos_faltantes %}<div class="aviso-caja" style="margin-top:12px">Faltan en el .zip: {{ r.fotos_faltantes|join(', ') }}. Se puede importar igual; esas fotos se suben después desde el panel.</div>{% endif %}
+    </section>
+    <form method="post" class="acciones" onsubmit="this.querySelector('button[type=submit]').disabled=true; this.querySelector('button[type=submit]').textContent='Creando…';">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="accion" value="confirmar">
+      <input type="hidden" name="token" value="{{ token }}">
+      <a class="wb-btn wb-btn-ghost" href="{{ url_for('importar.pantalla') }}">Cancelar</a>
+      <button class="wb-btn wb-btn-primary" type="submit">{{ 'Actualizar negocio' if existe else 'Crear negocio' }}</button>
+    </form>
+
+    {% elif paso == 'listo' %}
+    <section class="wb-card">
+      <p class="sub">{{ 'Negocio creado' if res.creado else 'Negocio actualizado' }}</p>
+      <div class="grande">{{ nombre }}</div>
+      <div class="enlace-final"><a href="{{ enlace }}" target="_blank" rel="noopener">{{ enlace.split('//')[-1] }}</a>
+        <button class="wb-btn wb-btn-ghost" type="button" onclick="navigator.clipboard.writeText('{{ enlace }}'); this.textContent='¡Copiado!'">Copiar enlace</button></div>
+    </section>
+    {% if res.claves %}
+    <section class="wb-card">
+      <h3 style="margin:0 0 4px">Contraseñas iniciales</h3>
+      <p class="sub" style="margin-bottom:10px"><strong>Cópialas ahora: no se vuelven a mostrar.</strong> Entrégalas por un canal privado y pide que las cambien al entrar.</p>
+      <table class="lista">
+        <tr><th>Rol</th><th>Usuario</th><th>Contraseña</th></tr>
+        {% for rol, email, clave in res.claves %}<tr><td>{{ rol }}</td><td>{{ email }}</td><td><span class="clave">{{ clave }}</span></td></tr>{% endfor %}
+      </table>
+    </section>
+    {% else %}
+    <section class="wb-card"><p class="sub">Los usuarios ya existían: sus contraseñas no cambiaron.</p></section>
+    {% endif %}
+    {% for a in res.avisos %}<div class="aviso-caja">{{ a }}</div>{% endfor %}
+    <div class="acciones">
+      <a class="wb-btn wb-btn-ghost" href="{{ url_for('admin_negocios') }}">Ver negocios</a>
+      <a class="wb-btn wb-btn-primary" href="{{ enlace }}" target="_blank" rel="noopener">Abrir el perfil</a>
+    </div>
+    {% endif %}
+  </main>
+</body>
+</html>
