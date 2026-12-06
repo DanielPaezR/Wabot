@@ -15,6 +15,7 @@ import localizacion
 import publico
 
 MODELO = os.getenv('OPENAI_CHAT_MODEL', 'gpt-4o-mini')
+_NOMBRES_IDIOMA = {'es': 'español', 'en': 'inglés', 'nl': 'neerlandés', 'pap': 'papiamento'}
 
 _cliente = None
 
@@ -60,63 +61,95 @@ def _contexto(negocio):
 # Respuestas sin IA
 # =============================================================================
 
+# Frases de las respuestas por reglas: (español, inglés, neerlandés, papiamento)
+_F = {
+    'servicios': ('Estos son nuestros servicios:', 'Here are our services:', 'Dit zijn onze diensten:', 'Aki ta nos servicionan:'),
+    'estamos_en': ('Estamos en {dir}. Toca «Cómo llegar» para abrir el mapa.', "We're at {dir}. Tap “Directions” to open the map.",
+                   'We zitten op {dir}. Tik op “Route” voor de kaart.', 'Nos ta na {dir}. Toca “Con pa yega” pa habri e mapa.'),
+    'domicilio': ('Vamos hasta donde estés ({zona}): al reservar escribes la dirección.', 'We come to you ({zona}): just add your address when booking.',
+                  'Wij komen naar je toe ({zona}): vul bij het boeken je adres in.', 'Nos ta bin unda bo ta ({zona}): ora bo reserva, skirbi bo adres.'),
+    'ubicacion_wa': ('Escríbenos por WhatsApp y te enviamos la ubicación.', 'Message us on WhatsApp and we will send the location.',
+                     'Stuur ons een WhatsApp, dan sturen we de locatie.', 'Manda nos un WhatsApp y nos ta manda bo e ubicacion.'),
+    'es_del_equipo': ('{nombre} es parte de nuestro equipo{esp}. ¿Quieres reservar?', '{nombre} is part of our team{esp}. Want to book?',
+                      '{nombre} hoort bij ons team{esp}. Wil je boeken?', '{nombre} ta parti di nos team{esp}. Bo kier reserva?'),
+    'equipo': ('{titulo}: {nombres}. Puedes elegir al reservar o tomar el primero libre.', '{titulo}: {nombres}. Pick one when booking or take the first available.',
+               '{titulo}: {nombres}. Kies er een bij het boeken of neem de eerste vrije.', '{titulo}: {nombres}. Scoge ora bo reserva of tuma e prome cu ta liber.'),
+    'pago_defecto': ('El pago se hace al terminar el servicio. Si tienes dudas, escríbenos por WhatsApp.', 'You pay after the service. Questions? Message us on WhatsApp.',
+                     'Je betaalt na de behandeling. Vragen? Stuur ons een WhatsApp.', 'Bo ta paga despues di e servicio. Pregunta? Manda nos un WhatsApp.'),
+    'cancelar': ('Puedes cancelar desde «Mis citas» en este perfil y reservar otro horario en segundos.', 'You can cancel from “My bookings” and rebook in seconds.',
+                 'Je kunt annuleren via “Mijn afspraken” en in seconden opnieuw boeken.', 'Bo por cancela na “Mi citanan” y reserva otro ora den segundo.'),
+    'reservar': ('Reservar toma menos de un minuto: servicio, {pro}, día y hora. Te abro el formulario.', 'Booking takes less than a minute: service, {pro}, day and time. Opening it for you.',
+                 'Boeken duurt minder dan een minuut: dienst, {pro}, dag en tijd. Ik open het voor je.', 'Reserva ta tuma menos cu un minuut: servicio, {pro}, dia y ora. Mi ta habri e formulario.'),
+    'hola': ('¡Hola! Soy el asistente de {negocio}. Pregúntame por precios, horario o disponibilidad.', "Hi! I'm {negocio}'s assistant. Ask me about prices, hours or availability.",
+             'Hoi! Ik ben de assistent van {negocio}. Vraag me naar prijzen, tijden of beschikbaarheid.', 'Bon dia! Mi ta e asistente di {negocio}. Puntra mi tocante prijs, orario of disponibilidad.'),
+    'no_se': ('No estoy seguro de eso. Escríbenos por WhatsApp y te respondemos personalmente.', "I'm not sure about that. Message us on WhatsApp and we'll answer personally.",
+              'Dat weet ik niet zeker. Stuur ons een WhatsApp, dan antwoorden we persoonlijk.', 'Mi no ta sigur di esei. Manda nos un WhatsApp y nos ta contesta bo personalmente.'),
+}
+_IDX = {'es': 0, 'en': 1, 'nl': 2, 'pap': 3}
+
+
+def _f(clave, idioma, **valores):
+    fila = _F[clave]
+    return fila[_IDX.get(idioma, 0)].format(**valores)
+
+
 def _respuesta_reglas(negocio, pregunta):
     servicios, pros, semana, estado = _contexto(negocio)
+    idioma = negocio.get('idioma') or 'es'
     q = _plano(pregunta)
     vocab = negocio['vocab']
-    sugerencias = ['¿Cuánto cuesta?', '¿Qué horario tienen?', '¿Dónde quedan?']
+    politicas = negocio.get('politicas') or {}
 
     servicio = next((s for s in servicios if _plano(s['nombre']) in q), None)
     if servicio:
         texto = f"{servicio['nombre']}: {servicio['precio_txt']} · {servicio['duracion_txt']}."
         if servicio['descripcion']:
             texto += f" {servicio['descripcion']}"
-        return {'respuesta': texto, 'reserva': {'servicio_id': servicio['id']}, 'sugerencias': sugerencias}
+        return {'respuesta': texto, 'reserva': {'servicio_id': servicio['id']}}
 
-    if re.search(r'precio|cuest|cuanto|vale|tarifa|servicio|lista|carta|menu', q):
+    if re.search(r'precio|cuest|cuanto|vale|tarifa|servicio|lista|carta|menu|price|cost|how much|prijs|kost|wat kost|prijs|cuanto ta|ki prijs|costa', q):
         lineas = [f"• {s['nombre']} — {s['precio_txt']} ({s['duracion_txt']})" for s in servicios[:12]]
-        return {'respuesta': 'Estos son nuestros servicios:\n' + '\n'.join(lineas), 'sugerencias': sugerencias}
+        return {'respuesta': _f('servicios', idioma) + '\n' + '\n'.join(lineas)}
 
-    if re.search(r'horario|hora|abre|abren|cierra|cierran|atienden|domingo|sabado|festivo|dia', q):
+    if re.search(r'horario|hora|abre|abren|cierra|cierran|atienden|domingo|sabado|festivo|\bdia\b|hours|open|close|when|openingstijd|open|wanneer|orario|ki ora|ora', q):
         lineas = [f"• {d['dia']}: {d['texto']}" for d in semana]
-        return {'respuesta': f"{estado['texto']}.\n" + '\n'.join(lineas), 'sugerencias': sugerencias}
+        return {'respuesta': f"{estado['texto']}.\n" + '\n'.join(lineas)}
 
-    if re.search(r'donde|direccion|ubica|llegar|queda|mapa|parqueadero', q):
+    if re.search(r'donde|direccion|ubica|llegar|queda|mapa|parqueadero|domicilio|where|address|location|come to|waar|adres|aan huis|unda|adres|cas', q):
+        if negocio.get('a_domicilio'):
+            return {'respuesta': _f('domicilio', idioma, zona=negocio.get('zona') or ''), 'reserva': {}}
         if negocio['direccion']:
-            return {'respuesta': f"Estamos en {negocio['direccion']}. Toca «Cómo llegar» en el perfil para abrir el mapa.",
-                    'sugerencias': sugerencias}
-        return {'respuesta': 'Escríbenos por WhatsApp y te enviamos la ubicación.', 'sugerencias': sugerencias}
+            return {'respuesta': _f('estamos_en', idioma, dir=negocio['direccion'])}
+        return {'respuesta': _f('ubicacion_wa', idioma), 'whatsapp': True}
 
     pro = next((p for p in pros if _plano(p['primer_nombre']) in q.split()), None)
     if pro:
-        texto = f"{pro['nombre']} es parte de nuestro equipo"
-        texto += f" ({pro['especialidad']})." if pro['especialidad'] else '.'
-        return {'respuesta': texto + ' ¿Quieres reservar con él/ella?', 'reserva': {'profesional_id': pro['id']},
-                'sugerencias': sugerencias}
+        esp = f" ({pro['especialidad']})" if pro['especialidad'] else ''
+        return {'respuesta': _f('es_del_equipo', idioma, nombre=pro['nombre'], esp=esp), 'reserva': {'profesional_id': pro['id']}}
 
-    if re.search(r'barber|quien|equipo|profesional|estilista|personal', q):
-        nombres = ', '.join(p['nombre'] for p in pros) or 'nuestro equipo'
-        return {'respuesta': f"{vocab['equipo']}: {nombres}. Puedes elegir a uno al reservar o dejar que te asignemos el primero libre.",
-                'sugerencias': sugerencias}
+    if re.search(r'barber|quien|equipo|profesional|estilista|personal|who|team|kapper|wie|ken|team', q):
+        nombres = ', '.join(p['nombre'] for p in pros) or '—'
+        return {'respuesta': _f('equipo', idioma, titulo=vocab['equipo'], nombres=nombres)}
 
-    if re.search(r'pago|pagar|tarjeta|nequi|daviplata|efectivo|transferencia', q):
-        return {'respuesta': 'El pago se hace en el local al terminar tu servicio. Si tienes dudas sobre medios de pago, escríbenos por WhatsApp.',
-                'sugerencias': sugerencias}
+    if re.search(r'pago|pagar|tarjeta|nequi|daviplata|efectivo|transferencia|pay|card|cash|transfer|betal|pin|contant|paga|placa', q):
+        return {'respuesta': politicas.get('pagos') or _f('pago_defecto', idioma)}
 
-    if re.search(r'cancel|cambiar|mover|reprogram', q):
-        return {'respuesta': 'Puedes cancelar desde «Mis citas» en este mismo perfil, y luego reservar otro horario en segundos.',
-                'sugerencias': sugerencias}
+    if re.search(r'tarde|retras|late|delay|te laat|laat|lat', q) and politicas.get('retrasos'):
+        return {'respuesta': politicas['retrasos']}
 
-    if re.search(r'reserv|cita|turno|agend|espacio|disponib|cupo|hoy|manana', q):
-        return {'respuesta': 'Reservar toma menos de un minuto: elige servicio, ' + vocab['pro'] + ', día y hora. Te abro el formulario.',
-                'reserva': {}, 'sugerencias': sugerencias}
+    if re.search(r'cancel|cambiar|mover|reprogram|reschedul|change|annuleer|verzet|cambia', q):
+        texto = _f('cancelar', idioma)
+        if politicas.get('cancelacion'):
+            texto = politicas['cancelacion'] + ' ' + texto
+        return {'respuesta': texto}
 
-    if re.search(r'^(hola|buenas|buenos|hey|que mas|saludos)', q):
-        return {'respuesta': f"¡Hola! Soy el asistente de {negocio['nombre']}. Pregúntame por precios, horario, ubicación o disponibilidad.",
-                'sugerencias': sugerencias}
+    if re.search(r'reserv|cita|turno|agend|espacio|disponib|cupo|hoy|manana|book|appointment|available|today|tomorrow|afspraak|boek|vandaag|morgen|plek|awe|manan|luga', q):
+        return {'respuesta': _f('reservar', idioma, pro=vocab['pro']), 'reserva': {}}
 
-    return {'respuesta': 'No estoy seguro de eso. Puedes escribirnos por WhatsApp y te respondemos personalmente.',
-            'whatsapp': True, 'sugerencias': sugerencias}
+    if re.search(r'^(hola|buenas|buenos|hey|que mas|saludos|hi|hello|good|hoi|hallo|goedemorgen|bon dia|bon tardi|bon nochi|kon ta)', q):
+        return {'respuesta': negocio.get('saludo') or _f('hola', idioma, negocio=negocio['nombre'])}
+
+    return {'respuesta': _f('no_se', idioma), 'whatsapp': True}
 
 
 # =============================================================================
@@ -157,10 +190,12 @@ def _sistema(negocio, servicios, pros, semana, estado):
     lineas_horario = '\n'.join(f"- {d['dia']}: {d['texto']}" for d in semana)
     extra = _prompt_personalizado(negocio['id'])
     return f"""Eres el asistente del perfil web de {negocio['nombre']} ({negocio['tipo_legible'] or 'negocio'}).
-Respondes dudas de clientes en español, con calidez y MUY breve (1 a 3 frases, sin markdown, sin listas largas).
+Respondes dudas de clientes con calidez y MUY breve (1 a 3 frases, sin markdown, sin listas largas).
+Responde SIEMPRE en el idioma en que te escribe el cliente (español, inglés, neerlandés o papiamento); si no se nota, usa {_NOMBRES_IDIOMA.get(negocio.get('idioma'), 'español')}.
 Hoy es {publico.DIAS_LARGOS[hoy.weekday()]} {hoy.isoformat()}, son las {ahora:%H:%M}. Próximos días: {proximos}.
 Estado ahora: {estado['texto']}.
-Dirección: {negocio['direccion'] or 'no registrada'}.
+Dirección: {'servicio A DOMICILIO en ' + (negocio.get('zona') or '') + ' (el cliente escribe su dirección al reservar)' if negocio.get('a_domicilio') else (negocio['direccion'] or 'no registrada')}.
+Políticas: {'; '.join(f'{k}: {v}' for k, v in (negocio.get('politicas') or {}).items()) or 'no registradas'}.
 
 Servicios:
 {lineas_serv or '- (sin servicios)'}
@@ -240,7 +275,7 @@ def responder(negocio, mensajes):
             pregunta = str(m.get('content') or '').strip()[:600]
             break
     if not pregunta:
-        return {'respuesta': f"¡Hola! Soy el asistente de {negocio['nombre']}. ¿En qué te ayudo?"}
+        return {'respuesta': negocio.get('saludo') or _f('hola', negocio.get('idioma') or 'es', negocio=negocio['nombre'])}
     cliente = _cliente_openai()
     if cliente:
         try:

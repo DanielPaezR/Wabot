@@ -1,4 +1,5 @@
 {% extends 'publico/base.html' %}
+{% from 'publico/_idioma.html' import selector_idioma with context %}
 {% macro ic(n, c='') %}<svg class="ic {{ c }}" aria-hidden="true"><use href="#i-{{ n }}"/></svg>{% endmacro %}
 {% block titulo %}Wabot · Reserva tu cita en segundos{% endblock %}
 {% block descripcion %}Encuentra tu barbería o salón y reserva en segundos: servicio, profesional, día y hora.{% endblock %}
@@ -7,23 +8,26 @@
 <section class="inicio-hero">
   <div class="inicio-top">
     <a class="marca" href="/">wabot</a>
+    <div style="display:flex;gap:8px;align-items:center">
+    {{ selector_idioma(['es', 'en', 'nl', 'pap']) }}
     {% if en_panel %}
-      <a class="boton boton-suave boton-chico" href="/app">{{ ic('login') }}Mi panel</a>
+      <a class="boton boton-suave boton-chico" href="/app">{{ ic('login') }}{{ t('mi_panel') }}</a>
     {% else %}
-      <a class="boton boton-suave boton-chico" href="/login">{{ ic('login') }}Soy un negocio</a>
+      <a class="boton boton-suave boton-chico" href="/login">{{ ic('login') }}{{ t('soy_negocio') }}</a>
     {% endif %}
+    </div>
   </div>
   <div class="inicio-hero-texto">
-    <h1>Tu próxima cita, <em>en cuatro toques.</em></h1>
-    <p>Elige el lugar, el servicio, quién te atiende y la hora. Sin llamadas, sin esperar respuesta.</p>
-    <label class="buscador">{{ ic('search') }}<input type="search" id="buscar" placeholder="Busca una barbería, un salón…" aria-label="Buscar negocio"></label>
+    <h1>{{ t('inicio_titulo')|safe }}</h1>
+    <p>{{ t('inicio_sub') }}</p>
+    <label class="buscador">{{ ic('search') }}<input type="search" id="buscar" placeholder="{{ t('buscar_negocio') }}" aria-label="{{ t('buscar_negocio') }}"></label>
     <div class="pasos-inicio">
-      <span><b>1</b>Servicio</span><span><b>2</b>Profesional</span><span><b>3</b>Día y hora</span><span><b>4</b>¡Listo!</span>
+      <span><b>1</b>{{ t('servicios') }}</span><span><b>2</b>{{ t('profesional') }}</span><span><b>3</b>{{ t('dia') }} · {{ t('hora') }}</span><span><b>4</b>{{ t('listo') }}</span>
     </div>
   </div>
 </section>
 
-<div class="seccion-titulo"><h2>Reserva ahora</h2><span class="contador">{{ negocios|length }}</span></div>
+<div class="seccion-titulo"><h2>{{ t('reserva_ahora') }}</h2><span class="contador">{{ negocios|length }}</span></div>
 <div class="grid-negocios" id="negocios">
   {% for n in negocios %}
   <a class="tarjeta-negocio" href="/{{ n.slug }}" style="--c: {{ n.acento }}" data-buscar="{{ (n.nombre ~ ' ' ~ n.tipo_legible ~ ' ' ~ n.direccion)|lower }}">
@@ -33,16 +37,16 @@
     </div>
     <div class="tn-cuerpo">
       <h3>{{ n.nombre }}</h3>
-      <p>{{ n.tipo_legible or 'Negocio' }}{% if n.direccion %} · {{ n.direccion }}{% endif %}</p>
+      <p>{{ n.tipo_legible or 'Negocio' }}{% if n.a_domicilio %} · {{ t('a_domicilio') }} · {{ n.zona }}{% elif n.direccion %} · {{ n.direccion }}{% endif %}</p>
       <div class="tn-pie">
-        <span>{% if n.desde %}Desde <b>{{ n.desde }}</b>{% elif n.total_pros %}{{ n.total_pros }} {{ n.vocab.pros }}{% endif %}</span>
-        <span class="tn-ir">Reservar{{ ic('chevron') }}</span>
+        <span>{% if n.desde %}{{ t('desde', precio='') }}<b>{{ n.desde }}</b>{% elif n.total_pros %}{{ n.total_pros }} {{ n.vocab.pros }}{% endif %}</span>
+        <span class="tn-ir">{{ t('reservar_cita') }}{{ ic('chevron') }}</span>
       </div>
     </div>
   </a>
   {% endfor %}
 </div>
-<p class="vacio oculto" id="sin-resultados">No encontramos negocios con ese nombre.</p>
+<p class="vacio oculto" id="sin-resultados">{{ t('sin_resultados') }}</p>
 
 <section class="para-negocios">
   <div>

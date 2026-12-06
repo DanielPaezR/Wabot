@@ -1,7 +1,8 @@
 {% extends 'publico/base.html' %}
+{% from 'publico/_idioma.html' import selector_idioma with context %}
 {% macro ic(n, c='') %}<svg class="ic {{ c }}" aria-hidden="true"><use href="#i-{{ n }}"/></svg>{% endmacro %}
 {% block titulo %}{{ pro.nombre }} · {{ negocio.nombre }}{% endblock %}
-{% block descripcion %}Reserva con {{ pro.nombre }} en {{ negocio.nombre }}.{% endblock %}
+{% block descripcion %}{{ t('reservar_con', nombre=pro.nombre) }} · {{ negocio.nombre }}{% endblock %}
 {% block meta %}
   <meta property="og:title" content="{{ pro.nombre }} · {{ negocio.nombre }}">
   {% if pro.foto %}<meta property="og:image" content="{{ pro.foto }}">{% endif %}
@@ -13,30 +14,31 @@
   <div class="portada-velo"></div>
   <nav class="barra-top">
     <a class="boton-vidrio" href="/{{ negocio.slug }}">{{ ic('back') }}<span>{{ negocio.nombre|truncate(22) }}</span></a>
-    <button class="boton-vidrio solo-icono" type="button" data-compartir aria-label="Compartir">{{ ic('share') }}</button>
+    <button class="boton-vidrio solo-icono" type="button" data-compartir aria-label="{{ t('compartir') }}">{{ ic('share') }}</button>
   </nav>
 </header>
 
 <main class="contenedor">
   <section class="tarjeta-identidad pro-cabecera" style="margin-top:-40px">
+    {{ selector_idioma(negocio.idiomas, 'idioma-tarjeta') }}
     <div class="avatar-hero">{% if pro.foto %}<img src="{{ pro.foto }}" alt="">{% else %}{{ pro.iniciales }}{% endif %}</div>
     <span class="sobretitulo" style="margin-top:14px">{{ negocio.vocab.pro|capitalize }}</span>
     <h1 style="margin-top:2px">{{ pro.nombre }}</h1>
     {% if pro.especialidad %}<p class="descripcion" style="margin-top:6px">{{ pro.especialidad }}</p>{% endif %}
     <a class="pro-negocio" href="/{{ negocio.slug }}">{{ ic('pin') }}{{ negocio.nombre }}</a>
     <div class="pro-stats">
-      <div><strong>{{ servicios|length }}</strong><span>servicios</span></div>
-      {% if trabajos %}<div><strong>{{ trabajos|length }}</strong><span>trabajos</span></div>{% endif %}
-      <div><strong>{% if pro.total_opiniones %}{{ '%.1f'|format(pro.calificacion) }}{% else %}Nuevo{% endif %}</strong><span>{% if pro.total_opiniones %}{{ pro.total_opiniones }} opiniones{% else %}en Wabot{% endif %}</span></div>
+      <div><strong>{{ servicios|length }}</strong><span>{{ t('servicios')|lower }}</span></div>
+      {% if trabajos %}<div><strong>{{ trabajos|length }}</strong><span>{{ t('trabajos')|lower }}</span></div>{% endif %}
+      <div><strong>{% if pro.total_opiniones %}{{ '%.1f'|format(pro.calificacion) }}{% else %}{{ t('nuevo') }}{% endif %}</strong><span>{% if pro.total_opiniones %}{{ t('opiniones_n', n=pro.total_opiniones) }}{% else %}{{ t('en_wabot') }}{% endif %}</span></div>
     </div>
     <div class="pro-acciones">
-      <button class="boton boton-primario boton-grande" type="button" data-reservar data-profesional="{{ pro.id }}">{{ ic('calendar') }}Reservar con {{ pro.primer_nombre }}</button>
+      <button class="boton boton-primario boton-grande" type="button" data-reservar data-profesional="{{ pro.id }}">{{ ic('calendar') }}{{ t('reservar_con', nombre=pro.primer_nombre) }}</button>
     </div>
   </section>
 
   {% if trabajos %}
   <section class="seccion">
-    <div class="seccion-cabeza"><h2>Trabajos</h2><span class="contador">{{ trabajos|length }}</span></div>
+    <div class="seccion-cabeza"><h2>{{ t('trabajos') }}</h2><span class="contador">{{ trabajos|length }}</span></div>
     <div class="galeria">
       {% for f in trabajos %}
       <button type="button" class="galeria-item" data-foto="{{ f.url }}" data-texto="{{ f.texto }}"><img src="{{ f.url }}" alt="{{ f.texto }}" loading="lazy"></button>
@@ -46,7 +48,7 @@
   {% endif %}
 
   <section class="seccion">
-    <div class="seccion-cabeza"><h2>Servicios</h2><span class="contador">{{ servicios|length }}</span></div>
+    <div class="seccion-cabeza"><h2>{{ t('servicios') }}</h2><span class="contador">{{ servicios|length }}</span></div>
     <ul class="lista-servicios">
       {% for s in servicios %}
       <li>
@@ -62,7 +64,7 @@
 
   {% if opiniones %}
   <section class="seccion">
-    <div class="seccion-cabeza"><h2>Opiniones</h2></div>
+    <div class="seccion-cabeza"><h2>{{ t('opiniones') }}</h2></div>
     <div class="carrusel-opiniones">
       {% for o in opiniones %}
       <figure class="opinion">
@@ -77,24 +79,24 @@
 
   {% if companeros %}
   <section class="seccion">
-    <div class="seccion-cabeza"><h2>También en {{ negocio.nombre }}</h2></div>
+    <div class="seccion-cabeza"><h2>{{ t('tambien_en', negocio=negocio.nombre) }}</h2></div>
     <div class="carrusel-equipo">
       {% for p in companeros %}
       <a class="tarjeta-pro" href="/{{ negocio.slug }}/{{ p.slug }}">
         <span class="avatar avatar-xl">{% if p.foto %}<img src="{{ p.foto }}" alt="" loading="lazy">{% else %}{{ p.iniciales }}{% endif %}</span>
         <strong>{{ p.nombre }}</strong>
-        <span class="pro-sub">Ver perfil</span>
+        <span class="pro-sub">{{ t('ver_perfil') }}</span>
       </a>
       {% endfor %}
     </div>
   </section>
   {% endif %}
 
-  <footer class="pie"><a href="/{{ negocio.slug }}">{{ negocio.nombre }}</a><span>·</span><a href="/">Reserva con <strong>wabot</strong></a></footer>
+  <footer class="pie"><a href="/{{ negocio.slug }}">{{ negocio.nombre }}</a><span>·</span><a href="/">{{ t('reserva_con_wabot') }} <strong>wabot</strong></a></footer>
 </main>
 
 <div class="barra-reserva">
-  <button class="boton boton-primario boton-grande" type="button" data-reservar data-profesional="{{ pro.id }}">Reservar con {{ pro.primer_nombre }}{{ ic('chevron') }}</button>
+  <button class="boton boton-primario boton-grande" type="button" data-reservar data-profesional="{{ pro.id }}">{{ t('reservar_con', nombre=pro.primer_nombre) }}{{ ic('chevron') }}</button>
 </div>
 
 <div class="visor oculto" id="visor" role="dialog" aria-label="Foto">
@@ -107,5 +109,5 @@
 
 {% block scripts %}
 <script>window.WABOT = {{ datos|json_seguro }}; window.WABOT.preseleccion = {{ preseleccion|json_seguro }};</script>
-<script src="{{ url_for('static', filename='js/reserva.js') }}?v=1" defer></script>
+<script src="{{ url_for('static', filename='js/reserva.js') }}?v=2" defer></script>
 {% endblock %}

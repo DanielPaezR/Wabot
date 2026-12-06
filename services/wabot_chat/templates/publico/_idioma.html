@@ -1,0 +1,17 @@
+{# Selector de idioma: solo aparece si hay más de un idioma. Funciona sin JavaScript (enlaces ?lang=xx). #}
+{% macro selector_idioma(idiomas, clase='') %}
+{% if idiomas|length > 1 %}
+<details class="idioma {{ clase }}">
+  <summary aria-label="{{ t('idioma') }}">
+    <svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+    <span>{{ IDIOMAS_CORTOS[idioma_actual()] }}</span>
+  </summary>
+  <ul>
+    {% for codigo in idiomas %}
+    <li><a href="?lang={{ codigo }}" hreflang="{{ codigo }}" lang="{{ codigo }}" class="{% if codigo == idioma_actual() %}actual{% endif %}">
+      <b>{{ IDIOMAS_CORTOS[codigo] }}</b>{{ IDIOMAS[codigo] }}</a></li>
+    {% endfor %}
+  </ul>
+</details>
+{% endif %}
+{% endmacro %}

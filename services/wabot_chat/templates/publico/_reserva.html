@@ -2,12 +2,12 @@
   <div class="hoja-fondo" data-cerrar></div>
   <div class="hoja-panel">
     <header class="hoja-cabeza">
-      <button class="icono-boton" type="button" id="reserva-atras" aria-label="Atrás"><svg class="ic"><use href="#i-back"/></svg></button>
+      <button class="icono-boton" type="button" id="reserva-atras" aria-label="←"><svg class="ic"><use href="#i-back"/></svg></button>
       <div class="hoja-titulo">
-        <span class="paso-texto" id="reserva-paso">Paso 1 de 4</span>
-        <h2 id="reserva-titulo">Elige tu servicio</h2>
+        <span class="paso-texto" id="reserva-paso"></span>
+        <h2 id="reserva-titulo">{{ t('elige_servicio') }}</h2>
       </div>
-      <button class="icono-boton" type="button" data-cerrar aria-label="Cerrar"><svg class="ic"><use href="#i-x"/></svg></button>
+      <button class="icono-boton" type="button" data-cerrar aria-label="×"><svg class="ic"><use href="#i-x"/></svg></button>
     </header>
     <div class="progreso"><i id="reserva-progreso"></i></div>
     <div class="resumen-chips" id="reserva-chips"></div>

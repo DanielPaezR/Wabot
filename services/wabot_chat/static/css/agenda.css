@@ -209,3 +209,6 @@
   .ag-ahora span { flex-basis: 72px; }
   .ag-fab { right: max(24px, calc(50vw - 380px)); }
 }
+
+.ag-donde { display: flex !important; align-items: center; gap: 5px; color: var(--texto-2) !important; font-size: 12.5px !important; }
+.ag-donde .ic { width: 13px; height: 13px; color: var(--acento); flex: none; }
