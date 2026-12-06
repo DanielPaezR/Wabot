@@ -107,6 +107,10 @@ app.register_blueprint(agenda.bp)
 import importar_negocio
 app.register_blueprint(importar_negocio.bp)
 
+# Editor del perfil público del dueño (guardar: /negocio/perfil/guardar)
+import editor_perfil
+app.register_blueprint(editor_perfil.bp)
+
 @app.after_request
 def add_security_headers(response):
     response.headers['X-Content-Type-Options'] = 'nosniff'
@@ -120,6 +124,11 @@ app.permanent_session_lifetime = timedelta(hours=24)
 @app.before_request
 def make_session_permanent():
     session.permanent = True
+    # El token CSRF se crea en cuanto hay sesión iniciada (y no en la primera página que lo pide): si se creara
+    # tarde, una respuesta en paralelo (p. ej. las consultas de la agenda) podía reescribir la cookie sin él y el
+    # siguiente "Guardar" fallaba con "Error de seguridad".
+    if 'usuario_id' in session and 'csrf_token' not in session:
+        session['csrf_token'] = secrets.token_hex(32)
 
 @app.before_request
 def fijar_localizacion_negocio():
@@ -1825,13 +1834,23 @@ def admin_editar_negocio(negocio_id):
             flash(f'{pais_msg}', 'error')
             return redirect(url_for('admin_editar_negocio', negocio_id=negocio_id))
 
-        configuracion = {
+        # Se combina con la configuración existente: el formulario del administrador no conoce los idiomas,
+        # traducciones, color, modo a domicilio ni políticas, y antes reemplazarla los borraba.
+        configuracion = {}
+        try:
+            _fila_cfg = db.obtener_negocio_por_id(negocio_id)
+            configuracion = json.loads((_fila_cfg or {}).get('configuracion') or '{}') or {}
+            if not isinstance(configuracion, dict):
+                configuracion = {}
+        except (TypeError, ValueError):
+            configuracion = {}
+        configuracion.update({
             "saludo_personalizado": request.form.get('saludo_personalizado', ''),
             "horario_atencion": request.form.get('horario_atencion', ''),
             "direccion": direccion,
             "telefono_contacto": request.form.get('telefono_contacto', ''),
             "politica_cancelacion": request.form.get('politica_cancelacion', '')
-        }
+        })
         
         if not telefono_whatsapp.startswith('whatsapp:'):
             telefono_whatsapp = f'whatsapp:{telefono_whatsapp}'
@@ -6961,101 +6980,9 @@ def asegurar_columnas_redes_negocio(conn, cursor):
 @app.route('/negocio/editor')
 @role_required(['propietario', 'superadmin'])
 def negocio_editor_visual():
-    """Editor visual del negocio - Vista WYSIWYG"""
-    negocio_id = session.get('negocio_id', 1)
-    
-    # Obtener datos del negocio
-    conn = get_db_connection()
-    cursor = conn.cursor(cursor_factory=RealDictCursor)
-
-    asegurar_columnas_redes_negocio(conn, cursor)
-    
-    cursor.execute('''
-        SELECT * FROM negocios WHERE id = %s
-    ''', (negocio_id,))
-    negocio = cursor.fetchone()
-    
-    # Obtener horarios
-    cursor.execute('''
-        SELECT * FROM configuracion_horarios 
-        WHERE negocio_id = %s 
-        ORDER BY dia_semana
-    ''', (negocio_id,))
-    horarios = cursor.fetchall()
-    
-    # Obtener servicios
-    cursor.execute('''
-        SELECT * FROM servicios 
-        WHERE negocio_id = %s AND activo = TRUE 
-        ORDER BY nombre
-    ''', (negocio_id,))
-    servicios = cursor.fetchall()
-    
-    # Obtener galería de fotos
-    cursor.execute('''
-        SELECT * FROM fotos_negocio 
-        WHERE negocio_id = %s 
-        ORDER BY orden
-    ''', (negocio_id,))
-    fotos_galeria = cursor.fetchall()
-    
-    # Obtener profesionales
-    cursor.execute('''
-        SELECT * FROM profesionales 
-        WHERE negocio_id = %s AND activo = TRUE 
-        ORDER BY nombre
-    ''', (negocio_id,))
-    profesionales = cursor.fetchall()
-    
-    # Obtener productos
-    cursor.execute('''
-        SELECT * FROM productos 
-        WHERE negocio_id = %s AND disponible = TRUE 
-        ORDER BY nombre
-    ''', (negocio_id,))
-    productos = cursor.fetchall()
-    
-    conn.close()
-    
-    # Parsear configuración
-    config_general = {}
-    if negocio and negocio.get('configuracion'):
-        try:
-            config_general = json.loads(negocio['configuracion'])
-        except:
-            config_general = {}
-    
-    # Mapear días de semana
-    dias_map = {1: 'Lunes', 2: 'Martes', 3: 'Miércoles', 4: 'Jueves', 
-                5: 'Viernes', 6: 'Sábado', 7: 'Domingo'}
-    
-    def formatear_hora_editor(valor):
-        if not valor:
-            return ''
-        if hasattr(valor, 'strftime'):
-            return valor.strftime('%H:%M')
-        return str(valor)[:5]
-
-    # Convertir los horarios (filas) a una lista de objetos que la plantilla espera
-    horarios_list = []
-    for h in horarios:
-        dia_nombre = dias_map.get(h['dia_semana'], str(h['dia_semana']))
-        horarios_list.append({
-            'dia': dia_nombre,
-            'activo': h.get('activo', False),
-            'hora_inicio': formatear_hora_editor(h.get('hora_inicio')),
-            'hora_fin': formatear_hora_editor(h.get('hora_fin'))
-        })
-    
-    return render_template('negocio/editor_visual.html',
-                         negocio=negocio,
-                         config_general=config_general,
-                         horarios=horarios_list,
-                         servicios=servicios,
-                         fotos_galeria=fotos_galeria,
-                         profesionales=profesionales,
-                         productos=productos)
-
+    """Perfil público: formulario por secciones + vista previa del perfil real (ver editor_perfil.py)."""
+    import editor_perfil
+    return editor_perfil.pagina()
 
 
 @app.route('/negocio/editor/subir-foto', methods=['POST'])

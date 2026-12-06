@@ -156,4 +156,4 @@ ia = H.ia_consultar_horarios({'profesional_nombre': profs[0]['nombre'], 'fecha':
 check('IA: lista horarios en 12h y los ocupados no aparecen', ('AM' in ia or 'PM' in ia) and '3:00 PM' not in ia and 'servicio más corto' in ia, ia.replace('\n', ' | ')[:200])
 
 limpiar()
-print('\nRESULTADO:', 'TODO OK' if ok else 'HAY FALLOS')
+print('\n' + 'RESULTADO: ' + ('TODO OK' if ok else 'HAY FALLOS'), flush=True)   # una sola escritura: el hilo del programador no la parte

@@ -34,4 +34,4 @@ with A.app.test_request_context('/'):
     check('flag whatsapp_activo desactivado por defecto', render_template_string(t)=='NO')
     os.environ['WHATSAPP_ACTIVO']='1'
     check('flag activado con WHATSAPP_ACTIVO=1', render_template_string(t)=='SI')
-print('RESULTADO:', 'TODO OK' if ok else 'HAY FALLOS')
+print('' + 'RESULTADO: ' + ('TODO OK' if ok else 'HAY FALLOS'), flush=True)   # una sola escritura: el hilo del programador no la parte

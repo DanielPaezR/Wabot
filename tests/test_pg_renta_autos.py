@@ -118,7 +118,8 @@ check('ocupado el primer día, un día intermedio y el de devolución',
 check('libre el día siguiente a la devolución', db.profesional_libre_en_rango(PA, dia(4), dia(6)))
 check('el otro vehículo no se ve afectado', db.profesional_libre_en_rango(PB, D0, DN))
 check('horarios por horas: ninguno dentro de la renta', D.horarios_libres(2, PA, dia(1), duracion=240) == [] and D.horarios_libres(2, PA, DN, duracion=240) == [])
-check('horarios por horas: sí el día antes', len(D.horarios_libres(2, PA, dia(-1), duracion=240)) > 0 or dia(-1) < dt.date.today().isoformat())
+# si el día antes es hoy, tarde en el día ya no quedan 4 horas libres: eso no es un fallo de la renta
+check('horarios por horas: sí el día antes', len(D.horarios_libres(2, PA, dia(-1), duracion=240)) > 0 or dia(-1) <= dt.date.today().isoformat())
 x = db.agregar_cita(2, PA, '3005550001', dia(1), '10:00', SH, 'Intruso')
 check('agregar_cita por horas dentro de la renta se rechaza', not x)
 x = db.agregar_cita(2, PA, '3005550001', DN, '10:00', SH, 'Intruso')
@@ -216,4 +217,4 @@ k.execute("DELETE FROM servicios WHERE negocio_id = 2"); k.execute("DELETE FROM 
 k.execute("DELETE FROM configuracion_horarios WHERE negocio_id = 2"); k.execute("DELETE FROM plantillas_mensajes WHERE negocio_id = 2")
 k.execute("DELETE FROM negocios WHERE id = 2")
 c.commit(); c.close()
-print('\nRESULTADO:', 'TODO OK' if ok else 'HAY FALLOS')
+print('\n' + 'RESULTADO: ' + ('TODO OK' if ok else 'HAY FALLOS'), flush=True)   # una sola escritura: el hilo del programador no la parte

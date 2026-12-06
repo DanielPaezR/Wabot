@@ -224,7 +224,7 @@ def importar(d, fotos, subir=None):
                    n['pais'], n['zona_horaria'], n.get('indicaciones_asistente') or '')
         creado = not fila
         # telefono_whatsapp es único en la tabla: avisar claro si otro negocio ya usa ese número
-        cur.execute('SELECT nombre FROM negocios WHERE telefono_whatsapp = %s AND id <> %s',
+        cur.execute("SELECT nombre FROM negocios WHERE regexp_replace(COALESCE(telefono_whatsapp, ''), '\\D', '', 'g') = %s AND id <> %s",
                     (valores[1], fila['id'] if fila else -1))
         otro = cur.fetchone()
         if otro:

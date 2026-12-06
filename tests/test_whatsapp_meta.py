@@ -149,4 +149,4 @@ check('integración real: el mensaje pasó por procesar_whatsapp_entrante y se r
 cuerpo2 = json.dumps({'entry': []}).encode()
 check('POST firmado sin mensajes -> 200', cli.post('/api/whatsapp/meta/webhook', data=cuerpo2, content_type='application/json', headers={'X-Hub-Signature-256': firmar(cuerpo2)}).status_code == 200)
 
-print('\nRESULTADO:', 'TODO OK' if ok else 'HAY FALLOS')
+print('\n' + 'RESULTADO: ' + ('TODO OK' if ok else 'HAY FALLOS'), flush=True)   # una sola escritura: el hilo del programador no la parte

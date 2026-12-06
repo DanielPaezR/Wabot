@@ -43,4 +43,4 @@ check('acento oscuro -> texto blanco', f(N(configuracion={'color_acento': '#0a2a
 for malo in ['red', '#12', '#12345g', 'javascript:alert(1)', '#fff;}body{x:y', None, 123]:
     check(f'acento inválido ignorado: {malo!r}', f(N(configuracion={'color_acento': malo}))[0] == '#d4a857')
 check('configuracion inválida no rompe', f(N(configuracion='no-json'))[0] == '#d4a857')
-print('\nRESULTADO:', 'TODO OK' if ok else 'HAY FALLOS')
+print('\n' + 'RESULTADO: ' + ('TODO OK' if ok else 'HAY FALLOS'), flush=True)   # una sola escritura: el hilo del programador no la parte

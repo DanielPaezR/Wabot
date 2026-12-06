@@ -71,4 +71,4 @@ check('...y genera una clave nueva que reemplaza la anterior', r2['clave'] != r1
 check('hay vehículos libres para reservar en los próximos días', len(A.vehiculos_disponibles(neg, __import__('datetime').date.today().isoformat() if False else (__import__('datetime').date.today() + __import__('datetime').timedelta(days=30)).isoformat(), 2)) >= 5)
 
 borrar()
-print('\nRESULTADO:', 'TODO OK' if ok else 'HAY FALLOS')
+print('\n' + 'RESULTADO: ' + ('TODO OK' if ok else 'HAY FALLOS'), flush=True)   # una sola escritura: el hilo del programador no la parte

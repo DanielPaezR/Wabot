@@ -27,6 +27,7 @@ Si ya tienes una base local **vacía**: `python tests/run_all.py --pg-url postgr
 |---|---|
 | `test_pg_reservas` | perfil público y reserva directa: enlaces cortos, horarios, "primer disponible", doble reserva, mis citas, cancelar, redirecciones, asistente, QR |
 | `test_pg_agenda` | agenda del equipo: permisos, estados, huecos, bloqueos, notificaciones |
+| `test_pg_editor_perfil` | editor del perfil público del dueño: guardar sin borrar configuración, validaciones, traducciones; el admin ya no borra la configuración |
 | `test_pg_importar` | importar negocio desde un .zip (admin): validaciones, resumen, creación completa, reimportar sin duplicar, plantilla |
 | `test_pg_idiomas` | idiomas (es, en, nl, pap) y negocios a domicilio: textos, fechas, cookie, dirección, recordatorios en el idioma del cliente |
 | `test_pg_disponibilidad` | horarios libres (citas, almuerzo, bloqueos, recurrentes, hoy), API y herramienta de IA |

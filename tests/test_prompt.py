@@ -45,4 +45,4 @@ check('personalizado: sin llaves sin reemplazar', not any(v in p2 for v, _ in H.
 # el botón del editor inserta variables y no valores fijos
 vals = H.valores_variables_prompt(1)
 check('todas las variables del editor tienen valor', all(v in vals for v, _ in H.VARIABLES_PROMPT))
-print('\nRESULTADO:', 'TODO OK' if ok else 'HAY FALLOS')
+print('\n' + 'RESULTADO: ' + ('TODO OK' if ok else 'HAY FALLOS'), flush=True)   # una sola escritura: el hilo del programador no la parte

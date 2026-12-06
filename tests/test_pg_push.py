@@ -204,4 +204,4 @@ c = db.get_db_connection(); k = c.cursor(); k.execute("SELECT titulo FROM notifi
 check('resumen diario: guardado y enviado como push', len(r_) >= 1 and len(capturas) >= 1, f'({len(r_)} guardados, {len(capturas)} push)')
 
 limpiar()
-print('\nRESULTADO:', 'TODO OK' if ok else 'HAY FALLOS')
+print('\n' + 'RESULTADO: ' + ('TODO OK' if ok else 'HAY FALLOS'), flush=True)   # una sola escritura: el hilo del programador no la parte
