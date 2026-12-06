@@ -389,7 +389,8 @@
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button class="wb-btn wb-btn-ghost" type="submit">Crear demo de alquiler</button>
         </form>
-        <a class="wb-btn wb-btn-primary" href="{{ url_for('admin_nuevo_negocio') }}">Nuevo Negocio</a>
+        <a class="wb-btn wb-btn-ghost" href="{{ url_for('admin_nuevo_negocio') }}">Nuevo Negocio</a>
+        <a class="wb-btn wb-btn-primary" href="{{ url_for('importar.pantalla') }}">Importar negocio</a>
     {% endcall %}
 
     <div class="container">
