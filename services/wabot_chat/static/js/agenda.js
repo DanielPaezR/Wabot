@@ -196,6 +196,7 @@
         <span class="ag-tarjeta">
           <span class="ag-tarjeta-fila"><strong>${esc(c.cliente)}</strong>${c.nueva && c.estado === 'confirmado' ? '<em class="ag-nueva">Nueva</em>' : ''}${estadoPill(c)}</span>
           <span>${esc(c.servicio)} · ${esc(c.precio_txt)}</span>
+          ${c.direccion ? `<span class="ag-donde">${ic('home')}${esc(c.direccion)}</span>` : ''}
           ${todos && pro ? `<span class="ag-de">${avatar(pro, 'avatar-xs')}${esc(pro.primer_nombre)}</span>` : ''}
         </span>
       </button>`;
@@ -266,6 +267,8 @@
         <div class="ag-detalle-fila"><span class="avatar avatar-sm">${esc(c.iniciales)}</span><div><strong>${esc(c.cliente)}</strong><span>${c.telefono ? esc(c.telefono) : 'Sin teléfono'}</span></div>${estadoPill(c)}</div>
         <div class="ag-detalle-fila">${ic('scissors')}<div><strong>${esc(c.servicio)}</strong><span>${esc(c.duracion_txt)} · ${esc(c.precio_txt)}</span></div></div>
         <div class="ag-detalle-fila">${ic('clock')}<div><strong>${esc(c.hora_txt)} – ${esc(c.fin_txt)}</strong><span>${pro ? 'con ' + esc(pro.nombre) : ''}</span></div></div>
+        ${c.direccion ? `<div class="ag-detalle-fila">${ic('home')}<div><strong>${esc(c.direccion)}</strong><span>A domicilio</span></div>
+          <a class="boton boton-suave boton-chico" href="${esc(c.mapa)}" target="_blank" rel="noopener">${ic('route')}Mapa</a></div>` : ''}
       </div>
       ${c.whatsapp ? `<div class="ag-contacto">
         ${activa && c.recordatorio ? `<a class="boton ag-boton-wa" href="${esc(c.recordatorio)}" target="_blank" rel="noopener">${ic('whatsapp')}Enviar recordatorio</a>` : `<a class="boton ag-boton-wa" href="https://wa.me/${esc(c.whatsapp)}" target="_blank" rel="noopener">${ic('whatsapp')}WhatsApp</a>`}
@@ -308,7 +311,8 @@
     abrirHoja(mayus(E.dia ? E.dia.fecha_txt : ''), 'Nueva cita', `
       <form id="form-nc" class="formulario" style="margin-top:0" novalidate>
         <label class="campo"><span>Cliente</span><input name="nombre" required maxlength="60" placeholder="Nombre" autocomplete="off"></label>
-        <label class="campo"><span>WhatsApp <em class="tenue">(opcional, para recordarle)</em></span><input name="telefono" type="tel" inputmode="numeric" maxlength="18" placeholder="${esc(N.tel_ejemplo)}" autocomplete="off"></label>
+        <label class="campo"><span>WhatsApp <em class="tenue">(opcional, para recordarle)</em></span><input name="telefono" type="tel" inputmode="tel" maxlength="20" placeholder="${esc(N.tel_ejemplo)}" autocomplete="off"></label>
+        ${A.a_domicilio ? `<label class="campo"><span>Dirección <em class="tenue">(a domicilio)</em></span><input name="direccion" maxlength="200" placeholder="Barrio, calle, casa, hotel…" autocomplete="off"></label>` : ''}
         ${elegirPro}
         <label class="campo"><span>Servicio</span></label>
         <div class="ag-chips ag-chips-servicios" id="nc-servicios"></div>
@@ -354,7 +358,7 @@
       const b = $('#nc-guardar'); b.disabled = true;
       const r = await api('/api/agenda/citas', { method: 'POST', body: JSON.stringify({
         profesional_id: st.pro, servicio_id: st.servicio, fecha: E.fecha, hora: st.hora,
-        nombre: form.nombre.value, telefono: form.telefono.value }) });
+        nombre: form.nombre.value, telefono: form.telefono.value, direccion: form.direccion ? form.direccion.value : '' }) });
       b.disabled = false;
       if (!r.ok) return fallo(r.error || 'No se pudo agendar');
       aviso('Cita agendada');

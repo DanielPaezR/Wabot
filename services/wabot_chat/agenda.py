@@ -18,6 +18,7 @@ from psycopg2.extras import RealDictCursor
 
 import database as db
 import disponibilidad
+import i18n
 import localizacion
 import publico
 
@@ -123,12 +124,16 @@ def _whatsapp(negocio, telefono):
     return digitos
 
 
-def _mensaje_recordatorio(negocio, cita):
+def _mensaje_recordatorio(negocio, cita, idioma='es'):
+    """Recordatorio para enviar por WhatsApp, en el idioma en que el cliente reservó."""
+    idioma = idioma if idioma in i18n.IDIOMAS else 'es'
     nombre = (cita.get('cliente') or '').split(' ')[0]
-    return (f"Hola {nombre} 👋 Te recordamos tu cita en {negocio['nombre']}: "
-            f"{publico.fecha_larga(cita['fecha']).lower()} a las {cita['hora_txt']} con {cita['profesional']} "
-            f"({cita['servicio']}). Si necesitas cancelar, puedes hacerlo aquí: "
-            f"{request.host_url.rstrip('/')}/{negocio['slug']}/mis-citas ¡Te esperamos!")
+    lugar = i18n.t('en_lugar', idioma, lugar=cita['direccion']) if cita.get('direccion') else ''
+    servicio = i18n.del_negocio(cita['servicio'], negocio.get('traducciones') or {}, idioma)
+    return i18n.t('recordatorio_wa', idioma, nombre=nombre, negocio=negocio['nombre'],
+                  fecha=publico.fecha_larga(cita['fecha'], idioma), hora=publico.hora_12(cita['hora'], idioma), lugar=lugar,
+                  pro=cita['profesional'], servicio=servicio,
+                  enlace=f"{request.host_url.rstrip('/')}/{negocio['slug']}/mis-citas")
 
 
 def _minutos(valor):
@@ -170,6 +175,7 @@ def pagina():
         'servicios': [{k: s[k] for k in ('id', 'nombre', 'duracion', 'duracion_txt', 'precio_txt')}
                       for s in publico.servicios_de(q['negocio_id'])],
         'enlace': request.host_url.rstrip('/') + '/' + (negocio['slug'] or ''),
+        'a_domicilio': negocio['a_domicilio'],
         'cita': request.args.get('cita', type=int),
         'fecha_inicial': _fecha_de_cita(q, request.args.get('cita', type=int)),
     }
@@ -206,7 +212,8 @@ def _citas_rango(negocio_id, desde, hasta, profesional_ids):
     try:
         cur = conn.cursor(cursor_factory=RealDictCursor)
         cur.execute('''
-            SELECT c.id, c.fecha, c.hora, c.estado, c.cliente_nombre, c.cliente_telefono, c.profesional_id,
+            SELECT c.id, c.fecha, c.hora, c.estado, c.cliente_nombre, c.cliente_telefono, c.profesional_id, c.direccion_cliente,
+                   c.idioma_cliente,
                    (c.created_at IS NOT NULL AND now() - c.created_at < interval '3 hours') AS reciente,
                    COALESCE(c.duracion_minutos, s.duracion, 30) AS duracion,
                    s.nombre AS servicio, s.precio, COALESCE(s.moneda, 'COP') AS moneda, p.nombre AS profesional
@@ -248,10 +255,15 @@ def _formatear(negocio, c):
         'precio': float(c['precio'] or 0), 'precio_txt': publico.formatear_precio(c['precio'], c['moneda']),
         'nueva': bool(c.get('reciente')),
     })
+    if c.get('direccion_cliente'):
+        item['direccion'] = c['direccion_cliente']
+        item['mapa'] = 'https://www.google.com/maps/search/?api=1&query=' + quote(c['direccion_cliente'] + ', ' + (negocio.get('zona') or ''))
     wa = _whatsapp(negocio, c['cliente_telefono'])
     if wa:
         item['whatsapp'] = wa
-        item['recordatorio'] = 'https://wa.me/%s?text=%s' % (wa, quote(_mensaje_recordatorio(negocio, item)))
+        item['recordatorio'] = 'https://wa.me/%s?text=%s' % (wa, quote(_mensaje_recordatorio(negocio, item, c.get('idioma_cliente') or 'es')))
+        item['idioma'] = c.get('idioma_cliente') or 'es'
+    return item
     return item
 
 
@@ -403,12 +415,14 @@ def api_estado(cita_id):
         conn.close()
     negocio = publico.negocio_por_id(q['negocio_id'])
     hora = publico.hora_12(cita['hora'])
+    idioma = cita.get('idioma_cliente') if cita.get('idioma_cliente') in i18n.IDIOMAS else 'es'
     if estado == 'completado':
-        _avisar_cliente(cita, negocio, '¿Cómo te fue?', f"Gracias por venir a {negocio['nombre']}. Califica tu experiencia con {cita['profesional']}.",
-                        url=f'/calificar/{cita_id}')
+        _avisar_cliente(cita, negocio, i18n.t('push_calificar_titulo', idioma),
+                        i18n.t('push_calificar', idioma, negocio=negocio['nombre'], pro=cita['profesional']), url=f'/calificar/{cita_id}')
     elif estado == 'cancelado':
-        _avisar_cliente(cita, negocio, 'Tu cita fue cancelada',
-                        f"{negocio['nombre']} canceló tu cita de las {hora}. Reserva otro horario cuando quieras.", url=f"/{negocio['slug']}")
+        _avisar_cliente(cita, negocio, i18n.t('push_cancelada_titulo', idioma),
+                        i18n.t('push_cancelada', idioma, negocio=negocio['nombre'], hora=publico.hora_12(cita['hora'], idioma)),
+                        url=f"/{negocio['slug']}")
         if q['rol'] == 'profesional':
             _avisar_duenos(negocio['id'], 'Cita cancelada', f"{cita['profesional']} canceló la cita de {cita['cliente_nombre'] or 'un cliente'} ({hora}).")
     return jsonify({'ok': True})
@@ -445,6 +459,7 @@ def api_nueva_cita():
     hora = publico._hhmm(datos.get('hora'))
     nombre = re.sub(r'\s+', ' ', str(datos.get('nombre') or '')).strip()[:60].title()
     telefono_txt = str(datos.get('telefono') or '').strip()
+    direccion = re.sub(r'\s+', ' ', str(datos.get('direccion') or '')).strip()[:200]
     if not pro or not servicio or not hora:
         return jsonify({'ok': False, 'error': 'Elige profesional, servicio y hora'}), 400
     try:
@@ -461,6 +476,14 @@ def api_nueva_cita():
     cita_id = db.agregar_cita(q['negocio_id'], pro['id'], telefono, fecha, hora, servicio['id'], nombre)
     if not cita_id:
         return jsonify({'ok': False, 'error': 'Ese horario se cruza con otra cita o un bloqueo'}), 409
+    if direccion:
+        conn = db.get_db_connection()
+        try:
+            cur = conn.cursor()
+            cur.execute('UPDATE citas SET direccion_cliente = %s WHERE id = %s', (direccion, cita_id))
+            conn.commit()
+        finally:
+            conn.close()
     if telefono:
         publico._guardar_cliente(q['negocio_id'], telefono, nombre)
     if q['rol'] == 'dueno' or pro['id'] != q['profesional_id']:

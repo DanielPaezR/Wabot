@@ -304,6 +304,22 @@ def enviar_notificacion_profesional_cita_creada(profesional_id, cliente_nombre, 
         print(f"❌ Error en enviar_notificacion_profesional_cita_creada: {e}")
         return False
 
+def _idioma_de_cita(cita_id):
+    """Idioma en que el cliente reservó (columna citas.idioma_cliente); español si no se sabe."""
+    try:
+        conn = get_db_connection()
+        try:
+            cursor = conn.cursor()
+            cursor.execute('SELECT idioma_cliente FROM citas WHERE id = %s', (cita_id,))
+            fila = cursor.fetchone()
+        finally:
+            conn.close()
+        valor = (fila['idioma_cliente'] if hasattr(fila, 'keys') else fila[0]) if fila else None
+        return valor if valor in ('es', 'en', 'nl', 'pap') else 'es'
+    except Exception:
+        return 'es'
+
+
 def enviar_recordatorio_cita(cita_data, horas_antes=1):
     """Enviar recordatorio de cita al cliente"""
     try:
@@ -319,15 +335,18 @@ def enviar_recordatorio_cita(cita_data, horas_antes=1):
         if not cliente_telefono or not negocio_id:
             return False
         
-        from notification_system import _hora12
-        nombre = str(cliente_nombre or 'Hola').split(' ')[0]
-        hora_txt = _hora12(hora)
+        import i18n
+        import disponibilidad
+        idioma = _idioma_de_cita(cita_id)
+        nombre = str(cliente_nombre or '').split(' ')[0]
+        minutos = disponibilidad.a_minutos(hora)
+        hora_txt = i18n.hora(minutos, idioma) if minutos is not None else str(hora)
         if horas_antes == 24:
-            titulo = "Mañana es tu cita"
-            mensaje = f"{nombre}, te esperamos mañana a las {hora_txt} con {profesional_nombre} ({servicio_nombre}). Si no puedes ir, cancélala desde aquí."
+            titulo = i18n.t('push_manana_titulo', idioma)
+            mensaje = i18n.t('push_manana', idioma, nombre=nombre, hora=hora_txt, pro=profesional_nombre, servicio=servicio_nombre)
         elif horas_antes == 1:
-            titulo = "Tu cita es en 1 hora"
-            mensaje = f"{nombre}, {profesional_nombre} te espera a las {hora_txt} para {servicio_nombre}. ¡Nos vemos!"
+            titulo = i18n.t('push_1h_titulo', idioma)
+            mensaje = i18n.t('push_1h', idioma, nombre=nombre, hora=hora_txt, pro=profesional_nombre, servicio=servicio_nombre)
         else:
             titulo = "Recordatorio de tu cita"
             mensaje = f"{nombre}, tienes cita el {fecha} a las {hora_txt} con {profesional_nombre}"

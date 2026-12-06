@@ -94,6 +94,10 @@ app.register_blueprint(web_chat_bp, url_prefix='/cliente')
 # Perfiles públicos con reserva directa: '/', '/<enlace>', '/<enlace>/<profesional>' y /api/reserva/...
 import publico
 app.register_blueprint(publico.bp)
+try:
+    publico.asegurar_slugs()        # enlaces cortos y columnas nuevas de citas (dirección e idioma del cliente)
+except Exception as _e:
+    print(f'⚠️ No se pudieron preparar las columnas públicas al arrancar: {_e}')
 
 # Agenda del día para barberos y dueños ('/agenda' y /api/agenda/...)
 import agenda

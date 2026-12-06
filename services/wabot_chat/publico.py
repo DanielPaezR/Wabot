@@ -22,6 +22,7 @@ from psycopg2.extras import RealDictCursor
 
 import database as db
 import disponibilidad
+import i18n
 import localizacion
 
 bp = Blueprint('publico', __name__)
@@ -98,23 +99,26 @@ def _hhmm(valor):
     return disponibilidad.normalizar_hhmm(valor)
 
 
-def hora_12(valor):
+def hora_12(valor, idioma=None):
     minutos = disponibilidad.a_minutos(valor)
     if minutos is None:
         return str(valor or '')
-    h, m = divmod(minutos, 60)
-    sufijo = 'a. m.' if h < 12 else 'p. m.'
-    h = h % 12 or 12
-    return f'{h}:{m:02d} {sufijo}'
+    return i18n.hora(minutos, idioma)
 
 
-def fecha_larga(fecha):
+def fecha_larga(fecha, idioma=None):
     d = datetime.strptime(str(fecha)[:10], '%Y-%m-%d')
-    return f'{DIAS_LARGOS[d.weekday()]} {d.day} de {MESES_LARGOS[d.month - 1]}'
+    return i18n.fecha_larga(d, idioma)
+
+
+def fecha_corta(fecha, idioma=None):
+    """'Vie 27' (para los avisos)."""
+    d = datetime.strptime(str(fecha)[:10], '%Y-%m-%d')
+    return f'{i18n.dias_cortos(idioma)[d.weekday()]} {d.day}'
 
 
 def simbolo_moneda(moneda):
-    return {'COP': '$', 'USD': 'US$', 'EUR': '€', 'AWG': 'ƒ'}.get(str(moneda or 'COP').upper(), '$')
+    return {'COP': '$', 'USD': 'US$', 'EUR': '€', 'AWG': 'Afl. '}.get(str(moneda or 'COP').upper(), '$')
 
 
 def formatear_precio(valor, moneda='COP'):
@@ -237,6 +241,8 @@ def asegurar_slugs(forzar=False):
             cur = conn.cursor(cursor_factory=RealDictCursor)
             cur.execute('ALTER TABLE negocios ADD COLUMN IF NOT EXISTS slug TEXT')
             cur.execute('CREATE UNIQUE INDEX IF NOT EXISTS negocios_slug_unico ON negocios (lower(slug))')
+            cur.execute('ALTER TABLE citas ADD COLUMN IF NOT EXISTS direccion_cliente TEXT')
+            cur.execute('ALTER TABLE citas ADD COLUMN IF NOT EXISTS idioma_cliente TEXT')
             cur.execute('SELECT id, nombre, slug FROM negocios ORDER BY id')
             filas = cur.fetchall()
             usados = {f['slug'].lower() for f in filas if f['slug']}
@@ -309,12 +315,27 @@ def _config(texto):
         return {}
 
 
-def _negocio_desde_fila(fila):
+def idiomas_de(config):
+    lista = [i18n.normalizar(x) for x in (config.get('idiomas') or []) if i18n.normalizar(x)]
+    return list(dict.fromkeys(lista)) or ['es']
+
+
+def _negocio_desde_fila(fila, publico=False):
+    """Datos del negocio listos para mostrar. Con ``publico`` fija además el idioma de la solicitud
+    (entre los que ofrece el negocio); los paneles del equipo quedan en español."""
     n = dict(fila)
     config = _config(n.get('configuracion'))
     acento, tinta = acento_de(config)
     tipo = n.get('tipo_negocio') or 'general'
-    vocab = VOCABULARIO.get(tipo, VOCAB_DEFECTO)
+    idiomas = idiomas_de(config)
+    if publico:
+        i18n.fijar(i18n.idioma_actual(idiomas))
+    idioma = i18n.actual()
+    traducciones = config.get('traducciones') if isinstance(config.get('traducciones'), dict) else {}
+    _cache_traducciones()[n['id']] = traducciones
+    tr = lambda texto: i18n.del_negocio(texto, traducciones, idioma)
+    vocab = i18n.vocabulario(tipo, idioma)
+    politicas = config.get('politicas') if isinstance(config.get('politicas'), dict) else {}
     pais = localizacion.configuracion_pais(n['id'])
     wa = re.sub(r'\D', '', str(n.get('telefono_whatsapp') or ''))
     if wa and pais.get('prefijo') and not wa.startswith(pais['prefijo']) and len(wa) <= 10:
@@ -324,9 +345,16 @@ def _negocio_desde_fila(fila):
         'nombre': (n.get('nombre') or '').strip(),
         'slug': n.get('slug'),
         'tipo': tipo,
-        'tipo_legible': TIPOS_LEGIBLES.get(tipo, ''),
+        'tipo_legible': tr(config.get('tipo_texto')) or i18n.tipo_legible(tipo, idioma),
         'es_alquiler': tipo in TIPOS_ALQUILER,
-        'descripcion': (n.get('descripcion') or config.get('descripcion') or '').strip(),
+        'descripcion': tr((n.get('descripcion') or config.get('descripcion') or '').strip()),
+        'a_domicilio': bool(config.get('a_domicilio')),
+        'zona': tr(config.get('zona') or '') or localizacion.PAISES.get(localizacion.configuracion_pais(n['id'])['codigo'], {}).get('nombre', ''),
+        'politicas': {k: tr(v) for k, v in politicas.items() if k in ('pagos', 'cancelacion', 'retrasos') and v},
+        'saludo': tr(config.get('saludo_asistente') or ''),
+        'idiomas': idiomas,
+        'idioma': idioma,
+        'traducciones': traducciones,
         'direccion': (n.get('direccion') or '').strip(),
         'latitud': n.get('latitud'),
         'longitud': n.get('longitud'),
@@ -357,19 +385,19 @@ def negocio_por_slug(slug):
         cur = conn.cursor(cursor_factory=RealDictCursor)
         cur.execute(f'SELECT {_COLUMNAS_NEGOCIO} FROM negocios WHERE lower(slug) = %s', ((slug or '').lower(),))
         fila = cur.fetchone()
-        return _negocio_desde_fila(fila) if fila else None
+        return _negocio_desde_fila(fila, publico=True) if fila else None
     finally:
         conn.close()
 
 
-def negocio_por_id(negocio_id):
+def negocio_por_id(negocio_id, publico=False):
     asegurar_slugs()
     conn = _conn()
     try:
         cur = conn.cursor(cursor_factory=RealDictCursor)
         cur.execute(f'SELECT {_COLUMNAS_NEGOCIO} FROM negocios WHERE id = %s', (negocio_id,))
         fila = cur.fetchone()
-        return _negocio_desde_fila(fila) if fila else None
+        return _negocio_desde_fila(fila, publico=publico) if fila else None
     finally:
         conn.close()
 
@@ -405,6 +433,33 @@ def negocios_activos():
         conn.close()
 
 
+def _cache_traducciones():
+    from flask import g, has_request_context
+    if not has_request_context():
+        return {}
+    if not hasattr(g, 'traducciones_negocio'):
+        g.traducciones_negocio = {}
+    return g.traducciones_negocio
+
+
+def _tr(negocio_id, texto):
+    """Texto escrito por el negocio, traducido al idioma de la solicitud si el negocio dio la traducción."""
+    if not texto or i18n.actual() == 'es':
+        return texto
+    cache = _cache_traducciones()
+    if negocio_id not in cache:
+        conn = _conn()
+        try:
+            cur = conn.cursor(cursor_factory=RealDictCursor)
+            cur.execute('SELECT configuracion FROM negocios WHERE id = %s', (negocio_id,))
+            fila = cur.fetchone()
+            config = _config(fila['configuracion']) if fila else {}
+            cache[negocio_id] = config.get('traducciones') if isinstance(config.get('traducciones'), dict) else {}
+        finally:
+            conn.close()
+    return i18n.del_negocio(texto, cache.get(negocio_id) or {})
+
+
 def servicios_de(negocio_id):
     conn = _conn()
     try:
@@ -413,7 +468,7 @@ def servicios_de(negocio_id):
             SELECT id, nombre, duracion, precio, precio_maximo, tipo_precio, descripcion, foto_url,
                    COALESCE(moneda, 'COP') AS moneda
             FROM servicios WHERE negocio_id = %s AND activo = TRUE
-            ORDER BY precio DESC NULLS LAST, nombre
+            ORDER BY id
         ''', (negocio_id,))
         servicios = []
         for s in cur.fetchall():
@@ -422,17 +477,17 @@ def servicios_de(negocio_id):
             if tipo_precio in ('rango', 'variable') and s.get('precio_maximo'):
                 precio_txt = f"{precio} – {formatear_precio(s['precio_maximo'], s['moneda'])}"
             elif tipo_precio in ('desde', 'variable', 'rango'):
-                precio_txt = f'Desde {precio}'
+                precio_txt = i18n.t('desde', precio=precio)
             else:
                 precio_txt = precio
             servicios.append({
                 'id': s['id'],
-                'nombre': (s['nombre'] or '').strip(),
+                'nombre': _tr(negocio_id, (s['nombre'] or '').strip()),
                 'duracion': int(s['duracion'] or 30),
                 'duracion_txt': duracion_legible(s['duracion']),
                 'precio': float(s['precio'] or 0),
-                'precio_txt': precio_txt if float(s['precio'] or 0) > 0 else 'A convenir',
-                'descripcion': (s.get('descripcion') or '').strip(),
+                'precio_txt': precio_txt if float(s['precio'] or 0) > 0 else i18n.t('a_convenir'),
+                'descripcion': _tr(negocio_id, (s.get('descripcion') or '').strip()),
                 'foto': url_publica(s.get('foto_url')),
                 'moneda': s['moneda'],
             })
@@ -475,7 +530,7 @@ def profesionales_de(negocio_id):
             'nombre': (p['nombre'] or '').strip(),
             'primer_nombre': (p['nombre'] or '').strip().split(' ')[0],
             'slug': slug,
-            'especialidad': especialidad,
+            'especialidad': _tr(negocio_id, especialidad),
             'foto': url_publica(p.get('foto_url') or p.get('imagen')),
             'iniciales': iniciales(p['nombre']),
             'calificacion': float(p['calificacion'] or 0),
@@ -507,26 +562,26 @@ def horario_semana(negocio_id):
         f = por_dia.get(d)
         abierto = bool(f and f['activo'])
         dias.append({
-            'dia': DIAS_LARGOS[d - 1],
-            'corto': DIAS_CORTOS[d - 1],
+            'dia': i18n.dias_largos()[d - 1].capitalize(),
+            'corto': i18n.dias_cortos()[d - 1],
             'abierto': abierto,
-            'texto': f"{hora_12(f['hora_inicio'])} – {hora_12(f['hora_fin'])}" if abierto else 'Cerrado',
+            'texto': f"{hora_12(f['hora_inicio'])} – {hora_12(f['hora_fin'])}" if abierto else i18n.t('cerrado'),
             'hoy': d == hoy,
             'inicio': _hhmm(f['hora_inicio']) if abierto else None,
             'fin': _hhmm(f['hora_fin']) if abierto else None,
         })
-    estado = {'abierto': False, 'texto': 'Cerrado hoy'}
+    estado = {'abierto': False, 'texto': i18n.t('cerrado_hoy')}
     h = dias[hoy - 1]
     if h['abierto']:
         minutos = ahora.hour * 60 + ahora.minute
         ini, fin = disponibilidad.a_minutos(h['inicio']), disponibilidad.a_minutos(h['fin'])
         if ini is not None and fin is not None:
             if ini <= minutos < fin:
-                estado = {'abierto': True, 'texto': f"Abierto · cierra a las {hora_12(h['fin'])}"}
+                estado = {'abierto': True, 'texto': i18n.t('abierto_cierra', hora=hora_12(h['fin']))}
             elif minutos < ini:
-                estado = {'abierto': False, 'texto': f"Cerrado · abre a las {hora_12(h['inicio'])}"}
+                estado = {'abierto': False, 'texto': i18n.t('cerrado_abre', hora=hora_12(h['inicio']))}
             else:
-                estado = {'abierto': False, 'texto': 'Cerrado por hoy'}
+                estado = {'abierto': False, 'texto': i18n.t('cerrado_por_hoy')}
     return dias, estado
 
 
@@ -613,9 +668,9 @@ def dias_abiertos(negocio_id, dias=DIAS_RESERVA):
         d = hoy + timedelta(days=i)
         resultado.append({
             'fecha': d.isoformat(),
-            'dia': 'Hoy' if i == 0 else ('Mañana' if i == 1 else DIAS_CORTOS[d.weekday()]),
+            'dia': i18n.t('hoy') if i == 0 else (i18n.t('manana') if i == 1 else i18n.dias_cortos()[d.weekday()]),
             'num': d.day,
-            'mes': MESES_CORTOS[d.month - 1],
+            'mes': i18n.meses_cortos()[d.month - 1],
             'abierto': semana[d.weekday()]['abierto'],
         })
     return resultado
@@ -661,6 +716,7 @@ def _en_panel():
 
 @bp.route('/')
 def inicio():
+    i18n.fijar(i18n.idioma_actual())
     negocios = negocios_activos()
     return render_template('publico/inicio.html', negocios=negocios, en_panel=_en_panel(),
                            acento=ACENTO_DEFECTO, acento_tinta='#17110a')
@@ -671,6 +727,7 @@ def _datos_reserva(negocio, servicios, profesionales):
     return {
         'negocio': {'id': negocio['id'], 'nombre': negocio['nombre'], 'slug': negocio['slug'],
                     'direccion': negocio['direccion'], 'whatsapp': negocio['whatsapp'],
+                    'a_domicilio': negocio['a_domicilio'], 'zona': negocio['zona'], 'idioma': negocio['idioma'],
                     'pro': negocio['vocab']['pro'], 'pros': negocio['vocab']['pros'],
                     'tel_ejemplo': negocio['pais']['ejemplo'], 'tel_digitos': negocio['pais']['digitos'],
                     'tel_prefijo': negocio['pais'].get('prefijo') or ''},
@@ -678,6 +735,7 @@ def _datos_reserva(negocio, servicios, profesionales):
                       for s in servicios],
         'profesionales': [{k: p[k] for k in ('id', 'nombre', 'primer_nombre', 'especialidad', 'foto', 'iniciales',
                                              'calificacion', 'servicios')} for p in profesionales],
+        't': i18n.textos(),
     }
 
 
@@ -745,7 +803,7 @@ def perfil_profesional(slug, pro_slug):
 # =============================================================================
 
 def _negocio_api(negocio_id):
-    negocio = negocio_por_id(negocio_id)
+    negocio = negocio_por_id(negocio_id, publico=True)
     if not negocio or not negocio['activo']:
         respuesta = jsonify({'ok': False, 'error': 'Negocio no disponible'})
         respuesta.status_code = 404
@@ -767,11 +825,11 @@ def api_horarios(negocio_id):
     profesional_id = request.args.get('profesional_id', type=int)
     servicio = next((s for s in servicios_de(negocio_id) if s['id'] == servicio_id), None)
     if not servicio:
-        return jsonify({'ok': False, 'error': 'Elige un servicio'}), 400
+        return jsonify({'ok': False, 'error': i18n.t('err_servicio')}), 400
     try:
         datetime.strptime(fecha, '%Y-%m-%d')
     except ValueError:
-        return jsonify({'ok': False, 'error': 'Fecha inválida'}), 400
+        return jsonify({'ok': False, 'error': i18n.t('err_fecha')}), 400
     profesionales = profesionales_de(negocio_id)
     libres = horarios_para(negocio_id, servicio, profesionales, fecha, profesional_id)
     respuesta = {'ok': True, 'fecha': fecha, 'fecha_txt': fecha_larga(fecha),
@@ -829,7 +887,17 @@ def _avisar_duenos(negocio_id, titulo, mensaje):
         print(f'⚠️ No se pudo avisar a los dueños: {type(e).__name__}: {e}')
 
 
-def _enlace_google(negocio, servicio_nombre, pro_nombre, fecha, hora, duracion):
+def _servicios_crudos(negocio_id):
+    conn = _conn()
+    try:
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        cur.execute('SELECT id, nombre FROM servicios WHERE negocio_id = %s', (negocio_id,))
+        return cur.fetchall()
+    finally:
+        conn.close()
+
+
+def _enlace_google(negocio, servicio_nombre, pro_nombre, fecha, hora, duracion, direccion=''):
     inicio = datetime.strptime(f'{fecha} {hora}', '%Y-%m-%d %H:%M')
     fin = inicio + timedelta(minutes=int(duracion or 30))
     from urllib.parse import urlencode
@@ -838,8 +906,8 @@ def _enlace_google(negocio, servicio_nombre, pro_nombre, fecha, hora, duracion):
         'text': f"{servicio_nombre} · {negocio['nombre']}",
         'dates': f"{inicio:%Y%m%dT%H%M%S}/{fin:%Y%m%dT%H%M%S}",
         'ctz': negocio['pais']['zona'],
-        'details': f'Con {pro_nombre}. Reservado con Wabot.',
-        'location': negocio['direccion'] or negocio['nombre'],
+        'details': f'{pro_nombre} · Wabot',
+        'location': direccion or negocio['direccion'] or negocio['nombre'],
     })
 
 
@@ -847,41 +915,47 @@ def _enlace_google(negocio, servicio_nombre, pro_nombre, fecha, hora, duracion):
 def api_reservar(negocio_id):
     negocio = _negocio_api(negocio_id)
     if not permitir(f'reserva:{request.remote_addr}', 15, 600):
-        return jsonify({'ok': False, 'error': 'Demasiados intentos. Espera unos minutos.'}), 429
+        return jsonify({'ok': False, 'error': i18n.t('err_demasiados')}), 429
     datos = request.get_json(silent=True) or {}
     nombre = re.sub(r'\s+', ' ', str(datos.get('nombre') or '')).strip()[:60]
-    telefono = localizacion.normalizar_telefono(str(datos.get('telefono') or ''), negocio_id)
+    telefono_txt = str(datos.get('telefono') or '').strip()
+    # Número local del país del negocio, o internacional con '+' (turistas, números extranjeros)
+    telefono = localizacion.normalizar_telefono(telefono_txt, negocio_id,
+                                                permisivo=telefono_txt.startswith('+') or telefono_txt.startswith('00'))
+    direccion = re.sub(r'\s+', ' ', str(datos.get('direccion') or '')).strip()[:200]
     fecha = str(datos.get('fecha') or '')[:10]
     hora = _hhmm(datos.get('hora'))
     try:
         servicio_id = int(datos.get('servicio_id'))
         profesional_id = int(datos['profesional_id']) if datos.get('profesional_id') else None
     except (TypeError, ValueError):
-        return jsonify({'ok': False, 'error': 'Datos incompletos'}), 400
+        return jsonify({'ok': False, 'error': i18n.t('err_datos')}), 400
 
     if len(nombre) < 2:
-        return jsonify({'ok': False, 'campo': 'nombre', 'error': 'Escribe tu nombre'}), 400
+        return jsonify({'ok': False, 'campo': 'nombre', 'error': i18n.t('err_nombre')}), 400
     if not telefono:
         pais = negocio['pais']
         return jsonify({'ok': False, 'campo': 'telefono',
-                        'error': f"Número inválido: usa {pais['digitos']} dígitos (ej. {pais['ejemplo']})"}), 400
+                        'error': i18n.t('err_telefono', digitos=pais['digitos'], ejemplo=pais['ejemplo'])}), 400
+    if negocio['a_domicilio'] and len(direccion) < 4:
+        return jsonify({'ok': False, 'campo': 'direccion', 'error': i18n.t('err_direccion')}), 400
     servicio = next((s for s in servicios_de(negocio_id) if s['id'] == servicio_id), None)
     if not servicio or not hora:
-        return jsonify({'ok': False, 'error': 'Datos incompletos'}), 400
+        return jsonify({'ok': False, 'error': i18n.t('err_datos')}), 400
     try:
         fecha_dt = datetime.strptime(fecha, '%Y-%m-%d').date()
     except ValueError:
-        return jsonify({'ok': False, 'error': 'Fecha inválida'}), 400
+        return jsonify({'ok': False, 'error': i18n.t('err_fecha')}), 400
     hoy = localizacion.ahora_en(negocio_id).date()
     if fecha_dt < hoy or (fecha_dt - hoy).days > 60:
-        return jsonify({'ok': False, 'error': 'Elige una fecha dentro de los próximos días'}), 400
+        return jsonify({'ok': False, 'error': i18n.t('err_fecha_rango')}), 400
 
     profesionales = profesionales_de(negocio_id)
     localizacion.fijar_negocio(negocio_id)
     libres = horarios_para(negocio_id, servicio, profesionales, fecha, profesional_id)
     candidatos = libres.get(hora, [])
     if not candidatos:
-        return jsonify({'ok': False, 'ocupado': True, 'error': 'Ese horario se acaba de ocupar. Elige otro.'}), 409
+        return jsonify({'ok': False, 'ocupado': True, 'error': i18n.t('err_ocupado')}), 409
     if not profesional_id:
         carga = _carga_del_dia(candidatos, fecha)
         candidatos = sorted(candidatos, key=lambda pid: (carga.get(pid, 0), pid))
@@ -893,17 +967,32 @@ def api_reservar(negocio_id):
             elegido = next(p for p in profesionales if p['id'] == pid)
             break
     if not cita_id:
-        return jsonify({'ok': False, 'ocupado': True, 'error': 'Ese horario se acaba de ocupar. Elige otro.'}), 409
+        return jsonify({'ok': False, 'ocupado': True, 'error': i18n.t('err_ocupado')}), 409
 
     nombre = nombre.title()
+    conn = _conn()
+    try:
+        cur = conn.cursor()
+        # dirección (negocios a domicilio) e idioma del cliente (recordatorios en su idioma)
+        cur.execute('UPDATE citas SET direccion_cliente = %s, idioma_cliente = %s WHERE id = %s',
+                    (direccion or None, i18n.actual(), cita_id))
+        conn.commit()
+    except Exception as e:
+        conn.rollback()
+        print(f'⚠️ No se pudo guardar la dirección o el idioma de la cita: {e}')
+    finally:
+        conn.close()
     _guardar_cliente(negocio_id, telefono, nombre)
     fecha_txt = fecha_larga(fecha)
+    # Avisos al equipo: siempre en español y con el nombre del servicio tal como lo escribió el negocio
+    servicio_es = next((s['nombre'] for s in _servicios_crudos(negocio_id) if s['id'] == servicio_id), servicio['nombre'])
+    donde = f" · 📍 {direccion}" if direccion else ''
     _avisar_profesional(elegido['id'], 'Nueva cita',
-                        f"{nombre} · {servicio['nombre']} · {DIAS_CORTOS[fecha_dt.weekday()]} {fecha_dt.day} a las {hora_12(hora)}",
+                        f"{nombre} · {servicio_es} · {fecha_corta(fecha, 'es')} a las {hora_12(hora, 'es')}{donde}",
                         cita_id)
 
     _avisar_duenos(negocio_id, 'Nueva reserva',
-                   f"{nombre} con {elegido['primer_nombre']} · {servicio['nombre']} · {DIAS_CORTOS[fecha_dt.weekday()]} {fecha_dt.day} a las {hora_12(hora)}")
+                   f"{nombre} con {elegido['primer_nombre']} · {servicio_es} · {fecha_corta(fecha, 'es')} a las {hora_12(hora, 'es')}{donde}")
 
     session['cliente_telefono'] = telefono
     session['cliente_nombre'] = nombre
@@ -915,9 +1004,9 @@ def api_reservar(negocio_id):
         'cita': {
             'id': cita_id, 'fecha': fecha, 'hora': hora, 'fecha_txt': fecha_txt, 'hora_txt': hora_12(hora),
             'servicio': servicio['nombre'], 'precio_txt': servicio['precio_txt'], 'duracion': servicio['duracion'],
-            'duracion_txt': servicio['duracion_txt'],
+            'duracion_txt': servicio['duracion_txt'], 'direccion': direccion,
             'profesional': elegido['nombre'], 'profesional_foto': elegido['foto'], 'profesional_iniciales': elegido['iniciales'],
-            'google': _enlace_google(negocio, servicio['nombre'], elegido['nombre'], fecha, hora, servicio['duracion']),
+            'google': _enlace_google(negocio, servicio['nombre'], elegido['nombre'], fecha, hora, servicio['duracion'], direccion),
         },
     })
 
@@ -949,7 +1038,7 @@ def citas_del_cliente(negocio_id, telefono):
         activa = estado in ('confirmado', 'confirmada', 'pendiente')
         item = {
             'id': c['id'], 'fecha': fecha, 'hora': hora, 'fecha_txt': fecha_larga(fecha), 'hora_txt': hora_12(hora),
-            'servicio': c['servicio'], 'precio_txt': formatear_precio(c['precio'], c['moneda']),
+            'servicio': _tr(negocio_id, c['servicio']), 'precio_txt': formatear_precio(c['precio'], c['moneda']),
             'profesional': c['profesional'], 'profesional_id': c['profesional_id'], 'foto': url_publica(c['foto_url']),
             'iniciales': iniciales(c['profesional']),
             'estado': 'cancelada' if estado.startswith('cancel') else ('completada' if estado.startswith('complet') else
@@ -991,14 +1080,11 @@ def api_cancelar(negocio_id, cita_id):
     finally:
         conn.close()
     if not fila:
-        return jsonify({'ok': False, 'error': 'No encontramos esa cita activa'}), 404
+        return jsonify({'ok': False, 'error': i18n.t('err_no_cita')}), 404
     fecha = str(fila['fecha'])[:10]
-    d = datetime.strptime(fecha, '%Y-%m-%d')
-    _avisar_profesional(fila['profesional_id'], 'Cita cancelada',
-                        f"{fila['cliente_nombre'] or 'Un cliente'} canceló · {DIAS_CORTOS[d.weekday()]} {d.day} a las {hora_12(fila['hora'])}",
-                        cita_id)
-    _avisar_duenos(negocio_id, 'Cita cancelada',
-                   f"{fila['cliente_nombre'] or 'Un cliente'} canceló · {DIAS_CORTOS[d.weekday()]} {d.day} a las {hora_12(fila['hora'])}")
+    texto = f"{fila['cliente_nombre'] or 'Un cliente'} canceló · {fecha_corta(fecha, 'es')} a las {hora_12(fila['hora'], 'es')}"
+    _avisar_profesional(fila['profesional_id'], 'Cita cancelada', texto, cita_id)
+    _avisar_duenos(negocio_id, 'Cita cancelada', texto)
     return jsonify({'ok': True})
 
 
@@ -1025,7 +1111,7 @@ def api_push_cliente(negocio_id):
 def api_preguntar(negocio_id):
     negocio = _negocio_api(negocio_id)
     if not permitir(f'preguntar:{request.remote_addr}', 30, 600):
-        return jsonify({'ok': False, 'respuesta': 'Hiciste muchas preguntas seguidas. Espera un momento, por favor.'}), 429
+        return jsonify({'ok': False, 'respuesta': i18n.t('err_muchas_preguntas')}), 429
     datos = request.get_json(silent=True) or {}
     mensajes = [m for m in (datos.get('mensajes') or []) if isinstance(m, dict)][-10:]
     import asistente
@@ -1116,3 +1202,18 @@ def perfil_profesional_antiguo(profesional_id):
 @bp.route('/directorio')
 def directorio_antiguo():
     return redirect('/', 301)
+
+
+
+@bp.after_request
+def recordar_idioma(respuesta):
+    """Con ?lang=xx el idioma elegido queda guardado un año en el navegador."""
+    idioma = i18n.normalizar(request.args.get('lang'))
+    if idioma:
+        respuesta.set_cookie(i18n.COOKIE, idioma, max_age=365 * 24 * 3600, samesite='Lax', secure=request.is_secure)
+    return respuesta
+
+
+@bp.app_context_processor
+def funciones_idioma():
+    return {'t': i18n.t, 'idioma_actual': i18n.actual, 'IDIOMAS': i18n.IDIOMAS, 'IDIOMAS_CORTOS': i18n.CORTOS}
