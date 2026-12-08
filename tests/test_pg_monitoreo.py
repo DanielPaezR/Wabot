@@ -151,4 +151,4 @@ filas = sql("SELECT clave FROM app_latidos")
 check('verificar_recordatorios registra el latido', [f['clave'] for f in filas] == ['scheduler'])
 
 sql("DELETE FROM errores_app"); sql("DELETE FROM app_latidos")
-print('\nRESULTADO:', 'TODO OK' if ok else 'HAY FALLOS')
+print('\n' + 'RESULTADO: ' + ('TODO OK' if ok else 'HAY FALLOS'), flush=True)   # una sola escritura: el hilo del programador no la parte

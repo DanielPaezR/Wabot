@@ -82,7 +82,8 @@ r = decir('1', ses2)
 check('tras el reinicio la conversación continúa en el siguiente paso (servicio)', r['step'] == 'seleccionando_servicio', r['step'])
 r = decir('1', ses2); check('...y luego fecha', r['step'] == 'seleccionando_fecha', r['step'])
 H.conversaciones_activas.clear()
-r = decir('1', ses2); check('segundo reinicio: sigue (horarios)', r['step'] == 'agendando_hora', r['step'])
+# Se elige el 2.º día de la lista: el 1.º puede ser "hoy" y, tarde en el día, ya no tener horarios (la prueba fallaba según la hora)
+r = decir('2', ses2); check('segundo reinicio: sigue (horarios)', r['step'] == 'agendando_hora', r['step'])
 H.conversaciones_activas.clear()
 r = decir('1', ses2); check('tercer reinicio: llega a confirmar', r['step'] == 'confirmando_cita', r['step'])
 H.conversaciones_activas.clear()
@@ -122,4 +123,4 @@ check('rate limit por IP: 3 permitidos y luego bloqueado', res == [True, True, T
 check('rate limit: otra IP no se ve afectada', A.check_rate_limit('198.51.100.7', max_requests=3))
 
 c = db.get_db_connection(); kk = c.cursor(); kk.execute("DELETE FROM citas"); kk.execute("DELETE FROM conversaciones_chat"); c.commit(); c.close()
-print('\nRESULTADO:', 'TODO OK' if ok else 'HAY FALLOS')
+print('\n' + 'RESULTADO: ' + ('TODO OK' if ok else 'HAY FALLOS'), flush=True)   # una sola escritura: el hilo del programador no la parte

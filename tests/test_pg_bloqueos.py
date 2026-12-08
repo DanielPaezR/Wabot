@@ -82,4 +82,4 @@ if '09:00' in antes:
     c2 = db.agregar_cita(NEG, PRO, '3001234567', FECHA, '09:00', primer['id'], 'Cliente Prueba')
     check('cita normal fuera del bloqueo se agenda', bool(c2))
 
-print('\nRESULTADO:', 'TODO OK' if ok else 'HAY FALLOS')
+print('\n' + 'RESULTADO: ' + ('TODO OK' if ok else 'HAY FALLOS'), flush=True)   # una sola escritura: el hilo del programador no la parte

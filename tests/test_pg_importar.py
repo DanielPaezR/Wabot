@@ -236,5 +236,5 @@ res = IMP.importar(IMP.validar(json.loads(json.dumps(DATOS)), fotos), fotos)
 check('sin Cloudinary importa igual y avisa', any('Cloudinary' in a for a in res['avisos']))
 
 limpiar()
-print('RESULTADO:', 'TODO OK' if ok else 'HAY FALLOS')
+print('' + 'RESULTADO: ' + ('TODO OK' if ok else 'HAY FALLOS'), flush=True)   # una sola escritura: el hilo del programador no la parte
 sys.exit(0 if ok else 1)

@@ -64,4 +64,4 @@ check('2 opciones -> tipo_interactivo botones', d3.get('tipo_interactivo') == 'b
 ses = A.app.config['whatsapp_sessions']; k = next(iter(ses)); ses[k]['_ultimo_uso'] = 0
 A._wa_limpiar_estado()
 check('sesiones de >24h se descartan', k not in A.app.config['whatsapp_sessions'])
-print('\nRESULTADO:', 'TODO OK' if ok else 'HAY FALLOS')
+print('\n' + 'RESULTADO: ' + ('TODO OK' if ok else 'HAY FALLOS'), flush=True)   # una sola escritura: el hilo del programador no la parte

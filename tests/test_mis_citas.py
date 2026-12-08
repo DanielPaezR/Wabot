@@ -62,4 +62,4 @@ check('confirmada de hace 90 min: NO es próxima y se muestra "Pasada"', not por
 check('completada y cancelada no son próximas', not por_id[4]['es_proxima'] and not por_id[5]['es_proxima'] and por_id[4]['estado_texto'] == 'Completada')
 check('cancelada futura NO es próxima', not por_id[6]['es_proxima'] and por_id[6]['estado_texto'] == 'Cancelada')
 check('formato de fecha dd/mm/aaaa y hora HH:MM', len(por_id[1]['fecha']) == 10 and por_id[1]['fecha'][2] == '/' and len(por_id[1]['hora']) == 5)
-print('\nRESULTADO:', 'TODO OK' if ok else 'HAY FALLOS')
+print('\n' + 'RESULTADO: ' + ('TODO OK' if ok else 'HAY FALLOS'), flush=True)   # una sola escritura: el hilo del programador no la parte

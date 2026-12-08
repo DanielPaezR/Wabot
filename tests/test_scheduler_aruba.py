@@ -72,4 +72,4 @@ S.datetime = Fijo
 sched2.verificar_resumen_diario(); sched2.verificar_resumen_diario()
 S.datetime = real_dt
 check('08:00 Aruba (07:00 Bogotá): dispara solo para Aruba y solo una vez', disparos == [((2,), '08:00')])
-print('\nRESULTADO:', 'TODO OK' if ok else 'HAY FALLOS')
+print('\n' + 'RESULTADO: ' + ('TODO OK' if ok else 'HAY FALLOS'), flush=True)   # una sola escritura: el hilo del programador no la parte

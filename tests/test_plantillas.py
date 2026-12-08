@@ -55,4 +55,4 @@ with app.test_request_context('/'):
                            'emoji': '💈', 'activo': True, 'direccion': '', 'latitud': None, 'longitud': None}, config={}, numero_api_whatsapp=None,
                            localizacion={'pais': 'AW', 'zona_horaria': 'America/Aruba'})
     check('admin editar_negocio: Aruba preseleccionada con su zona', re.search(r'value="AW"\s+selected', html) and 'value="America/Aruba"' in html)
-print('\nRESULTADO:', 'TODO OK' if ok else 'HAY FALLOS')
+print('\n' + 'RESULTADO: ' + ('TODO OK' if ok else 'HAY FALLOS'), flush=True)   # una sola escritura: el hilo del programador no la parte

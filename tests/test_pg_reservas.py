@@ -191,5 +191,5 @@ sql("DELETE FROM servicios WHERE negocio_id=%s", (NEG,))
 sql("DELETE FROM configuracion_horarios WHERE negocio_id=%s", (NEG,))
 sql("DELETE FROM negocios WHERE id=%s", (NEG,))
 
-print('RESULTADO:', 'TODO OK' if ok else 'HAY FALLOS')
+print('' + 'RESULTADO: ' + ('TODO OK' if ok else 'HAY FALLOS'), flush=True)   # una sola escritura: el hilo del programador no la parte
 sys.exit(0 if ok else 1)

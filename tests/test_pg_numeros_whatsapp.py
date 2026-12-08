@@ -37,4 +37,4 @@ db.eliminar_numero_whatsapp_negocio(1)
 c = db.get_db_connection(); k = c.cursor(); k.execute("SELECT count(*) AS n FROM numeros_whatsapp_negocio WHERE negocio_id=1"); n = k.fetchone()['n']; c.close()
 check('eliminar número', n == 0)
 c = db.get_db_connection(); k = c.cursor(); k.execute("DELETE FROM numeros_whatsapp_negocio"); k.execute("DELETE FROM negocios WHERE id > 1"); c.commit(); c.close()
-print('\nRESULTADO:', 'TODO OK' if ok else 'HAY FALLOS')
+print('\n' + 'RESULTADO: ' + ('TODO OK' if ok else 'HAY FALLOS'), flush=True)   # una sola escritura: el hilo del programador no la parte

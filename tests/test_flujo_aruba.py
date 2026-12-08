@@ -76,4 +76,4 @@ chat(2, 'ses-ttl', 'hola')            # crea conversación bajo contexto Aruba
 L.fijar_negocio(1)                    # limpieza bajo contexto Colombia
 H._limpiar_conversaciones_viejas()
 check('TTL: conversación reciente NO se borra al cambiar de negocio', 'ses-ttl_2' in H.conversaciones_activas)
-print('\nRESULTADO:', 'TODO OK' if ok else 'HAY FALLOS')
+print('\n' + 'RESULTADO: ' + ('TODO OK' if ok else 'HAY FALLOS'), flush=True)   # una sola escritura: el hilo del programador no la parte

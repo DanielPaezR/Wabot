@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="es" data-bs-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Perfil público · {{ datos.nombre }}</title>
+  <meta name="theme-color" content="#0a0a0d">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/wabot-ui.css') }}?v=3">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/wabot-panel.css') }}?v=3">
+  <style>
+    body { background: var(--wb-bg); font-family: var(--wb-font); color: var(--wb-text); }
+    .ed { max-width: 1240px; margin: 0 auto; padding: 18px 16px 120px; display: grid; gap: 22px; }
+    .ed-form { display: grid; gap: 14px; align-content: start; min-width: 0; }
+    .ed-sec { background: var(--wb-surface); border: 1px solid var(--wb-line); border-radius: var(--wb-r-lg); padding: 18px 20px; }
+    .ed-sec > h2 { display: flex; align-items: center; gap: 10px; font-family: var(--wb-display); font-weight: 600; font-size: 19px; margin: 0 0 4px; }
+    .ed-sec > h2 b { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; font: 700 12px var(--wb-font); background: var(--wb-accent-soft); color: var(--wb-accent); }
+    .ed-sec > p.ayuda { color: var(--wb-text-3); font-size: 13.5px; margin: 0 0 14px; }
+    .campo { display: grid; gap: 6px; margin-top: 12px; }
+    .campo > span { font-size: 13px; font-weight: 600; color: var(--wb-text-2); }
+    .campo small { color: var(--wb-text-3); font-size: 12.5px; }
+    .campo input, .campo textarea, .campo select {
+      width: 100%; height: 44px; border-radius: 12px; padding: 0 14px; font: 15px var(--wb-font); color: var(--wb-text);
+      background: var(--wb-bg); border: 1px solid var(--wb-line-strong); outline: none; transition: border-color .15s, box-shadow .15s;
+    }
+    .campo textarea { height: auto; min-height: 76px; padding: 11px 14px; resize: vertical; line-height: 1.45; }
+    .campo input:focus, .campo textarea:focus { border-color: var(--wb-accent); box-shadow: 0 0 0 4px var(--wb-accent-soft); }
+    .campo.error input, .campo.error textarea { border-color: var(--wb-bad); }
+    .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+    .color-fila { display: flex; gap: 10px; align-items: center; }
+    .color-fila input[type=color] { width: 52px; height: 44px; padding: 4px; border-radius: 12px; cursor: pointer; }
+    .muestras { display: flex; gap: 6px; flex-wrap: wrap; }
+    .muestras button { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--wb-surface); box-shadow: 0 0 0 1px var(--wb-line-strong); cursor: pointer; }
+    .interruptor { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 16px; margin-top: 12px; border-radius: 14px; background: var(--wb-surface-2); border: 1px solid var(--wb-line); cursor: pointer; }
+    .interruptor div { display: grid; }
+    .interruptor small { color: var(--wb-text-3); font-size: 12.5px; }
+    .interruptor input { appearance: none; width: 46px; height: 26px; border-radius: 999px; background: var(--wb-surface-3); position: relative; cursor: pointer; transition: background .2s; flex: none; }
+    .interruptor input::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .2s; }
+    .interruptor input:checked { background: var(--wb-accent); }
+    .interruptor input:checked::after { transform: translateX(20px); }
+    .idiomas { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .idiomas label { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--wb-line-strong); cursor: pointer; font-weight: 600; font-size: 14px; }
+    .idiomas input { accent-color: var(--wb-accent); }
+    .idiomas label:has(input:checked) { border-color: var(--wb-accent); background: var(--wb-accent-soft); }
+    .idiomas label:has(input:disabled) { opacity: .7; cursor: default; }
+    .trad { margin-top: 14px; display: grid; gap: 10px; }
+    .trad-item { border: 1px solid var(--wb-line); border-radius: 14px; padding: 12px 14px; background: var(--wb-surface-2); }
+    .trad-item .orig { font-size: 14px; } .trad-item .donde { font-size: 11.5px; color: var(--wb-text-3); text-transform: uppercase; letter-spacing: .06em; font-weight: 700; }
+    .trad-item .campos { display: grid; gap: 6px; margin-top: 8px; }
+    .trad-item label { display: grid; grid-template-columns: 42px 1fr; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; color: var(--wb-text-3); }
+    .trad-item input { height: 38px; border-radius: 10px; padding: 0 12px; font: 14px var(--wb-font); color: var(--wb-text); background: var(--wb-bg); border: 1px solid var(--wb-line-strong); outline: none; width: 100%; }
+    .trad-item input:focus { border-color: var(--wb-accent); }
+    .trad-item.falta { border-color: var(--wb-warn-line); }
+    .trad-vacio { color: var(--wb-text-3); font-size: 13.5px; }
+    .fotos-fila { display: grid; grid-template-columns: 96px 1fr; gap: 14px; align-items: center; margin-top: 12px; }
+    .foto-mini { width: 96px; height: 96px; border-radius: 18px; overflow: hidden; background: var(--wb-surface-3); display: grid; place-items: center; color: var(--wb-text-3); font-size: 12px; }
+    .foto-mini.ancha { width: 96px; height: 60px; border-radius: 12px; }
+    .foto-mini img { width: 100%; height: 100%; object-fit: cover; }
+    .fotos-acciones { display: flex; gap: 8px; flex-wrap: wrap; }
+    .galeria { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; margin-top: 12px; }
+    .galeria .g { position: relative; aspect-ratio: 1; border-radius: 12px; overflow: hidden; background: var(--wb-surface-3); }
+    .galeria .g img { width: 100%; height: 100%; object-fit: cover; }
+    .galeria .g button { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border-radius: 50%; border: 0; background: rgba(0,0,0,.65); color: #fff; cursor: pointer; font-size: 15px; line-height: 1; }
+    .galeria .g.nueva { display: grid; place-items: center; border: 1.5px dashed var(--wb-line-strong); background: none; cursor: pointer; color: var(--wb-text-3); font-size: 28px; }
+    .enlaces-rapidos { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    .boton-chico { height: 36px; padding: 0 14px; font-size: 13px; }
+
+    .ed-vista { display: grid; gap: 10px; align-content: start; }
+    .vista-barra { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .vista-barra strong { font-size: 13px; text-transform: uppercase; letter-spacing: .1em; color: var(--wb-text-3); }
+    .vista-idiomas { display: flex; gap: 4px; }
+    .vista-idiomas button { height: 30px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--wb-line-strong); background: none; color: var(--wb-text-2); font: 700 12px var(--wb-font); cursor: pointer; }
+    .vista-idiomas button.activo { background: var(--wb-accent); border-color: var(--wb-accent); color: var(--wb-accent-ink); }
+    .telefono { width: 100%; max-width: 400px; margin: 0 auto; aspect-ratio: 390 / 800; border-radius: 36px; padding: 10px; background: #000; border: 1px solid var(--wb-line-strong); box-shadow: 0 30px 70px -30px rgba(0,0,0,.9); }
+    .telefono iframe { width: 100%; height: 100%; border: 0; border-radius: 28px; background: #0b0b0e; }
+    .vista-nota { text-align: center; color: var(--wb-text-3); font-size: 12.5px; }
+
+    .barra-guardar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+      background: color-mix(in srgb, var(--wb-bg) 88%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-top: 1px solid var(--wb-line); }
+    .barra-guardar > div { max-width: 1240px; margin: 0 auto; display: flex; gap: 12px; align-items: center; justify-content: flex-end; }
+    .barra-guardar span { color: var(--wb-text-3); font-size: 13.5px; margin-right: auto; }
+    .barra-guardar .wb-btn { white-space: nowrap; }
+    @media (max-width: 520px) { .barra-guardar span { font-size: 12px; } .barra-guardar .wb-btn { padding: 0 14px; } }
+    .barra-guardar span.cambios { color: var(--wb-warn-text); }
+    .barra-guardar span.error { color: var(--wb-bad-text); }
+    .solo-movil { display: none; }
+    @media (min-width: 1000px) {
+      .ed { grid-template-columns: minmax(0, 1fr) 420px; }
+      .ed-vista { position: sticky; top: 16px; }
+    }
+    @media (max-width: 999px) {
+      .ed-vista { display: none; }
+      .ed-vista.abierta { display: grid; position: fixed; inset: 0; z-index: 2000; background: var(--wb-bg); padding: 16px; overflow: auto; }
+      .solo-movil { display: inline-flex; }
+      .dos { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body class="wb-panel">
+  {% from '_panel_header.html' import panel_header with context %}
+  {% call panel_header('negocio', 'editor', 'Perfil público', subtitulo='Lo que ven tus clientes en ' ~ enlace.split('//')[-1]) %}
+    <a class="wb-btn wb-btn-ghost" href="{{ enlace }}" target="_blank" rel="noopener">Abrir perfil</a>
+  {% endcall %}
+
+  <main class="ed">
+    <form class="ed-form" id="form" novalidate autocomplete="off">
+      <!-- 1. Identidad -->
+      <section class="ed-sec">
+        <h2><b>1</b>Identidad</h2>
+        <p class="ayuda">El nombre, el subtítulo y la descripción que aparecen arriba en tu perfil.</p>
+        <label class="campo"><span>Nombre del negocio</span><input name="nombre" maxlength="80" value="{{ datos.nombre }}" required></label>
+        <label class="campo"><span>Subtítulo</span><input name="tipo_texto" maxlength="60" value="{{ datos.tipo_texto }}" placeholder="{{ datos.tipo_legible }}">
+          <small>Vacío = «{{ datos.tipo_legible }}». Ej.: «Peluquería y barbería».</small></label>
+        <label class="campo"><span>Descripción</span><textarea name="descripcion" maxlength="600" rows="3" placeholder="Una o dos frases que inviten a reservar.">{{ datos.descripcion }}</textarea></label>
+        <div class="campo"><span>Color de tu marca</span>
+          <div class="color-fila">
+            <input type="color" name="color_acento" value="{{ datos.color_acento }}">
+            <div class="muestras">
+              {% for c in ['#d4a857', '#38bdf8', '#a78bfa', '#f472b6', '#f87171', '#4ade80', '#fb923c', '#e5e7eb'] %}<button type="button" style="background:{{ c }}" data-color="{{ c }}" aria-label="{{ c }}"></button>{% endfor %}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Contacto y ubicación -->
+      <section class="ed-sec">
+        <h2><b>2</b>Contacto y ubicación</h2>
+        <label class="campo"><span>WhatsApp del negocio</span><input name="whatsapp" type="tel" inputmode="tel" value="{{ datos.whatsapp }}" placeholder="+297 641 2566">
+          <small>Con código de país. Es el botón «WhatsApp» de tu perfil.</small></label>
+        <label class="interruptor">
+          <div><strong>Servicio a domicilio</strong><small>Vas a donde está el cliente: al reservar te escribe su dirección.</small></div>
+          <input type="checkbox" name="a_domicilio" {% if datos.a_domicilio %}checked{% endif %}>
+        </label>
+        <label class="campo" id="campo-zona"><span>Zona donde atiendes</span><input name="zona" maxlength="80" value="{{ datos.zona }}" placeholder="Ej. Aruba, Medellín"></label>
+        <label class="campo" id="campo-direccion"><span>Dirección del local</span><input name="direccion" maxlength="200" value="{{ datos.direccion }}" placeholder="Calle, número, barrio, ciudad">
+          <small>Se usa para el botón «Cómo llegar».</small></label>
+      </section>
+
+      <!-- 3. Redes -->
+      <section class="ed-sec">
+        <h2><b>3</b>Redes sociales</h2>
+        <p class="ayuda">Aparecen como botones debajo de la descripción. Deja vacío lo que no uses.</p>
+        <div class="dos">
+          <label class="campo"><span>Instagram</span><input name="instagram" value="{{ datos.redes.instagram }}" placeholder="usuario"></label>
+          <label class="campo"><span>TikTok</span><input name="tiktok" value="{{ datos.redes.tiktok }}" placeholder="usuario"></label>
+          <label class="campo"><span>Facebook</span><input name="facebook" value="{{ datos.redes.facebook }}" placeholder="https://facebook.com/…"></label>
+          <label class="campo"><span>Sitio web</span><input name="sitio_web" value="{{ datos.redes.sitio_web }}" placeholder="www.tunegocio.com"></label>
+        </div>
+      </section>
+
+      <!-- 4. Políticas y asistente -->
+      <section class="ed-sec">
+        <h2><b>4</b>Políticas y asistente</h2>
+        <p class="ayuda">Se ven en la pestaña «Info» y el asistente las usa para responder dudas.</p>
+        <label class="campo"><span>Pagos</span><input name="politica_pagos" maxlength="300" value="{{ datos.politicas.pagos }}" placeholder="Efectivo y transferencia."></label>
+        <label class="campo"><span>Cancelaciones</span><input name="politica_cancelacion" maxlength="300" value="{{ datos.politicas.cancelacion }}" placeholder="Puedes cancelar sin costo hasta 2 horas antes."></label>
+        <label class="campo"><span>Puntualidad</span><input name="politica_retrasos" maxlength="300" value="{{ datos.politicas.retrasos }}" placeholder="Tolerancia de 10 minutos."></label>
+        <label class="campo"><span>Saludo del asistente</span><textarea name="saludo_asistente" maxlength="400" rows="2" placeholder="Hola 👋 Pregúntame por precios, horario o disponibilidad.">{{ datos.saludo_asistente }}</textarea></label>
+        <div class="enlaces-rapidos">
+          <a class="wb-btn wb-btn-ghost boton-chico" href="{{ url_for('negocio_prompt_ia') }}">Indicaciones del asistente →</a>
+        </div>
+      </section>
+
+      <!-- 5. Idiomas -->
+      <section class="ed-sec">
+        <h2><b>5</b>Idiomas</h2>
+        <p class="ayuda">Tus clientes eligen el idioma en tu perfil. Las fechas, botones y mensajes se traducen solos; abajo traduces tus propios textos.</p>
+        <div class="idiomas" id="idiomas">
+          {% for codigo, nombre_idioma in IDIOMAS.items() %}
+          <label><input type="checkbox" name="idiomas" value="{{ codigo }}" {% if codigo in datos.idiomas %}checked{% endif %} {% if codigo == 'es' %}checked disabled{% endif %}>{{ nombre_idioma }}</label>
+          {% endfor %}
+        </div>
+        <div class="trad" id="traducciones"></div>
+      </section>
+
+      <!-- 6. Fotos -->
+      <section class="ed-sec">
+        <h2><b>6</b>Fotos</h2>
+        <p class="ayuda">Se guardan al instante. Las fotos de trabajos de cada barbero se suben desde su perfil.</p>
+        <div class="fotos-fila">
+          <div class="foto-mini" id="mini-perfil">{% if datos.logo %}<img src="{{ datos.logo }}" alt="">{% else %}Logo{% endif %}</div>
+          <div><strong>Logo</strong><div class="fotos-acciones" style="margin-top:6px">
+            <button type="button" class="wb-btn wb-btn-ghost boton-chico" data-subir="perfil">Cambiar</button>
+            {% if datos.logo %}<button type="button" class="wb-btn wb-btn-ghost boton-chico" data-quitar="perfil">Quitar</button>{% endif %}</div></div>
+        </div>
+        <div class="fotos-fila">
+          <div class="foto-mini ancha" id="mini-portada">{% if datos.portada %}<img src="{{ datos.portada }}" alt="">{% else %}Portada{% endif %}</div>
+          <div><strong>Portada</strong><div class="fotos-acciones" style="margin-top:6px">
+            <button type="button" class="wb-btn wb-btn-ghost boton-chico" data-subir="portada">Cambiar</button>
+            {% if datos.portada %}<button type="button" class="wb-btn wb-btn-ghost boton-chico" data-quitar="portada">Quitar</button>{% endif %}</div></div>
+        </div>
+        <div class="campo" style="margin-top:16px"><span>Fotos del local</span></div>
+        <div class="galeria" id="galeria">
+          {% for f in datos.galeria %}<div class="g"><img src="{{ f.url }}" alt=""><button type="button" data-borrar-galeria="{{ f.id }}" aria-label="Quitar">×</button></div>{% endfor %}
+          <button type="button" class="g nueva" data-subir="galeria" aria-label="Agregar foto">+</button>
+        </div>
+        <input type="file" id="archivo" accept="image/*" hidden>
+      </section>
+
+      <section class="ed-sec">
+        <h2>Lo demás</h2>
+        <div class="enlaces-rapidos">
+          <a class="wb-btn wb-btn-ghost boton-chico" href="{{ url_for('negocio_servicios') }}">Servicios y precios →</a>
+          <a class="wb-btn wb-btn-ghost boton-chico" href="{{ url_for('negocio_profesionales') }}">Equipo →</a>
+          <a class="wb-btn wb-btn-ghost boton-chico" href="{{ url_for('negocio_configuracion') }}">Horario →</a>
+        </div>
+      </section>
+    </form>
+
+    <aside class="ed-vista" id="vista">
+      <div class="vista-barra">
+        <strong>Vista previa</strong>
+        <div class="vista-idiomas" id="vista-idiomas"></div>
+        <button type="button" class="wb-btn wb-btn-ghost boton-chico solo-movil" id="cerrar-vista">Cerrar</button>
+      </div>
+      <div class="telefono"><iframe id="iframe" title="Vista previa del perfil" src="/{{ datos.slug }}?lang=es"></iframe></div>
+      <p class="vista-nota">Es tu perfil real: se actualiza al guardar.</p>
+    </aside>
+  </main>
+
+  <div class="barra-guardar"><div>
+    <span id="estado">Sin cambios</span>
+    <button type="button" class="wb-btn wb-btn-ghost solo-movil" id="ver-vista">Vista previa</button>
+    <button type="button" class="wb-btn wb-btn-primary" id="guardar">Guardar cambios</button>
+  </div></div>
+
+<script>
+(function () {
+  'use strict';
+  const D = {{ datos|json_seguro }};
+  const NOMBRES = {{ IDIOMAS|json_seguro }};
+  const CSRF = {{ csrf_token()|json_seguro }};
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+  const form = $('#form');
+  const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  let traducciones = JSON.parse(JSON.stringify(D.traducciones || {}));   // {idioma: {original: traducción}}
+  let sucio = false;
+
+  const estado = (texto, clase) => { const e = $('#estado'); e.textContent = texto; e.className = clase || ''; };
+  const marcar = () => { sucio = true; estado('Tienes cambios sin guardar', 'cambios'); };
+
+  // ── idiomas activos y traducciones ──
+  // Cada texto traducible es un "item". Los del formulario siguen a su campo: si cambias el texto, la traducción
+  // se conserva (se mueve al texto nuevo) y la lista NO se redibuja mientras escribes (no se pierde el foco).
+  const CAMPOS = [['tipo_texto', 'Subtítulo'], ['descripcion', 'Descripción'], ['politica_pagos', 'Pagos'],
+    ['politica_cancelacion', 'Cancelaciones'], ['politica_retrasos', 'Puntualidad'], ['saludo_asistente', 'Saludo del asistente']];
+  const items = CAMPOS.map(([campo, donde]) => ({ campo, donde, texto: (form.elements[campo].value || '').trim() }))
+    .concat((D.textos_externos || []).map((e) => ({ campo: null, donde: e.donde, texto: e.texto })));
+  const idiomasActivos = () => ['es'].concat($$('#idiomas input:checked').map((i) => i.value).filter((v) => v !== 'es'));
+  const otrosIdiomas = () => idiomasActivos().filter((i) => i !== 'es');
+  const tradDe = (texto, i) => ((traducciones[i] || {})[texto] || '');
+  function textosTraducibles() {
+    const vistos = new Set();
+    return items.filter((x) => x.texto && !vistos.has(x.texto) && vistos.add(x.texto));
+  }
+  function estadoItem(el, it) {
+    el.classList.toggle('oculto-item', !it.texto);
+    el.style.display = it.texto ? '' : 'none';
+    el.classList.toggle('falta', otrosIdiomas().some((i) => !tradDe(it.texto, i).trim()));
+  }
+  function pintarTraducciones() {
+    const caja = $('#traducciones');
+    const otros = otrosIdiomas();
+    if (!otros.length) { caja.innerHTML = '<p class="trad-vacio">Activa otro idioma para traducir tus textos.</p>'; return; }
+    caja.innerHTML = `<p class="trad-vacio">Si dejas una traducción vacía, ese texto se muestra en español.</p>` + items.map((it, n) => `
+      <div class="trad-item" data-n="${n}">
+        <div class="donde">${esc(it.donde)}</div><div class="orig">${esc(it.texto)}</div>
+        <div class="campos">${otros.map((i) => `<label>${i.toUpperCase()}<input data-idioma="${i}" value="${esc(tradDe(it.texto, i))}" placeholder="${esc(NOMBRES[i])}"></label>`).join('')}</div>
+      </div>`).join('');
+    $$('.trad-item', caja).forEach((el) => {
+      const it = items[Number(el.dataset.n)];
+      estadoItem(el, it);
+      $$('input', el).forEach((inp) => inp.addEventListener('input', () => {
+        const i = inp.dataset.idioma;
+        traducciones[i] = traducciones[i] || {};
+        traducciones[i][it.texto] = inp.value;
+        estadoItem(el, it);
+        marcar();
+      }));
+    });
+  }
+  // Al escribir en un campo traducible: actualizar su texto original en el lugar y mover sus traducciones
+  items.forEach((it, n) => {
+    if (!it.campo) return;
+    form.elements[it.campo].addEventListener('input', () => {
+      const nuevo = (form.elements[it.campo].value || '').trim();
+      if (nuevo === it.texto) return;
+      Object.keys(traducciones).forEach((i) => {
+        const mapa = traducciones[i] || {};
+        if (it.texto && mapa[it.texto] && !mapa[nuevo]) { mapa[nuevo] = mapa[it.texto]; }
+        if (it.texto && !items.some((x, m) => m !== n && x.texto === it.texto)) delete mapa[it.texto];
+      });
+      it.texto = nuevo;
+      const el = $(`.trad-item[data-n="${n}"]`);
+      if (el) { $('.orig', el).textContent = nuevo; estadoItem(el, it); }
+    });
+  });
+  $$('#idiomas input').forEach((i) => i.addEventListener('change', () => { pintarTraducciones(); pintarIdiomasVista(); marcar(); }));
+
+  // ── a domicilio ──
+  const domicilio = form.elements.a_domicilio;
+  const ubicacion = () => { $('#campo-zona').style.display = domicilio.checked ? '' : 'none'; $('#campo-direccion').style.display = domicilio.checked ? 'none' : ''; };
+  domicilio.addEventListener('change', ubicacion);
+  ubicacion();
+
+  // ── color ──
+  $$('[data-color]').forEach((b) => b.addEventListener('click', () => { form.elements.color_acento.value = b.dataset.color; marcar(); }));
+
+  form.addEventListener('input', (e) => { if (!e.target.closest('#traducciones')) marcar(); });
+  window.addEventListener('beforeunload', (e) => { if (sucio) { e.preventDefault(); e.returnValue = ''; } });
+
+  // ── vista previa ──
+  let idiomaVista = 'es';
+  function pintarIdiomasVista() {
+    const lista = idiomasActivos();
+    if (!lista.includes(idiomaVista)) idiomaVista = 'es';
+    $('#vista-idiomas').innerHTML = lista.length > 1 ? lista.map((i) => `<button type="button" data-v="${i}" class="${i === idiomaVista ? 'activo' : ''}">${i.toUpperCase()}</button>`).join('') : '';
+    $$('#vista-idiomas button').forEach((b) => b.addEventListener('click', () => { idiomaVista = b.dataset.v; pintarIdiomasVista(); recargar(); }));
+  }
+  const recargar = () => { $('#iframe').src = `/${D.slug}?lang=${idiomaVista}&_=${Date.now()}`; };
+  $('#ver-vista').addEventListener('click', () => $('#vista').classList.add('abierta'));
+  $('#cerrar-vista').addEventListener('click', () => $('#vista').classList.remove('abierta'));
+
+  // ── guardar ──
+  $('#guardar').addEventListener('click', async () => {
+    const f = form.elements;
+    $$('.campo.error').forEach((c) => c.classList.remove('error'));
+    const textos = textosTraducibles().map((t) => t.texto);
+    const otros = idiomasActivos().filter((i) => i !== 'es');
+    const pares = {};
+    textos.forEach((t) => { otros.forEach((i) => { const v = ((traducciones[i] || {})[t] || '').trim(); if (v) { pares[t] = pares[t] || {}; pares[t][i] = v; } }); });
+    const cuerpo = {
+      nombre: f.nombre.value, tipo_texto: f.tipo_texto.value, descripcion: f.descripcion.value, color_acento: f.color_acento.value,
+      whatsapp: f.whatsapp.value, a_domicilio: f.a_domicilio.checked, zona: f.zona.value, direccion: f.direccion.value,
+      instagram: f.instagram.value, tiktok: f.tiktok.value, facebook: f.facebook.value, sitio_web: f.sitio_web.value,
+      politicas: { pagos: f.politica_pagos.value, cancelacion: f.politica_cancelacion.value, retrasos: f.politica_retrasos.value },
+      saludo_asistente: f.saludo_asistente.value, idiomas: idiomasActivos(), traducciones: pares,
+    };
+    const b = $('#guardar'); b.disabled = true; b.textContent = 'Guardando…';
+    let r = {};
+    try {
+      const res = await fetch('/negocio/perfil/guardar', { method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': CSRF }, body: JSON.stringify(cuerpo) });
+      r = await res.json().catch(() => ({ ok: false, error: 'Error del servidor' }));
+    } catch (e) { r = { ok: false, error: 'Sin conexión' }; }
+    b.disabled = false; b.textContent = 'Guardar cambios';
+    if (!r.ok) {
+      estado(r.error || 'No se pudo guardar', 'error');
+      if (r.campo && f[r.campo]) { const c = f[r.campo].closest('.campo'); if (c) c.classList.add('error'); f[r.campo].focus(); }
+      return;
+    }
+    sucio = false;
+    estado('Guardado ✓');
+    recargar();
+  });
+
+  // ── fotos (se guardan al instante) ──
+  const archivo = $('#archivo');
+  let tipoSubida = null;
+  $$('[data-subir]').forEach((b) => b.addEventListener('click', () => { tipoSubida = b.dataset.subir; archivo.value = ''; archivo.click(); }));
+  archivo.addEventListener('change', async () => {
+    const f = archivo.files[0];
+    if (!f) return;
+    if (f.size > 10 * 1024 * 1024) { estado('La foto pesa más de 10 MB', 'error'); return; }
+    estado('Subiendo foto…');
+    const fd = new FormData(); fd.append('foto', f); fd.append('tipo', tipoSubida); fd.append('csrf_token', CSRF);
+    try {
+      const r = await fetch('/negocio/editor/subir-foto', { method: 'POST', body: fd, credentials: 'same-origin' }).then((x) => x.json());
+      if (!r.success) throw new Error(r.error || 'error');
+      if (tipoSubida === 'galeria') {
+        location.reload();
+        return;
+      }
+      $(`#mini-${tipoSubida}`).innerHTML = `<img src="${esc(r.url)}" alt="">`;
+      estado(sucio ? 'Foto guardada · tienes otros cambios sin guardar' : 'Foto guardada ✓', sucio ? 'cambios' : '');
+      recargar();
+    } catch (e) { estado('No se pudo subir la foto', 'error'); }
+  });
+  async function quitar(cuerpo) {
+    const r = await fetch('/negocio/editor/eliminar-foto', { method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) }).then((x) => x.json()).catch(() => ({}));
+    if (r.success) location.reload(); else estado('No se pudo quitar la foto', 'error');
+  }
+  $$('[data-quitar]').forEach((b) => b.addEventListener('click', () => { if (confirm('¿Quitar esta foto?')) quitar({ tipo: b.dataset.quitar }); }));
+  $$('[data-borrar-galeria]').forEach((b) => b.addEventListener('click', () => { if (confirm('¿Quitar esta foto?')) quitar({ tipo: 'galeria', foto_id: Number(b.dataset.borrarGaleria) }); }));
+
+  pintarTraducciones();
+  pintarIdiomasVista();
+})();
+</script>
+</body>
+</html>

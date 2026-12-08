@@ -85,4 +85,4 @@ check('ahora_en(2) UTC-4', L.ahora_en(2).utcoffset() == timedelta(hours=-4))
 check('zona inválida cae a la del país', L.configuracion_pais(4)['zona'] == 'America/Aruba')
 L.limpiar_negocio()
 check('sin negocio -> Bogotá', datetime.now(L.tz_negocio).utcoffset() == timedelta(hours=-5))
-print('\nRESULTADO:', 'TODO OK' if ok else 'HAY FALLOS')
+print('\n' + 'RESULTADO: ' + ('TODO OK' if ok else 'HAY FALLOS'), flush=True)   # una sola escritura: el hilo del programador no la parte

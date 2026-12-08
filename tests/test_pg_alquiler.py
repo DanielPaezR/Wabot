@@ -414,4 +414,4 @@ if A.negocio_abre(NEG, dt.date.fromisoformat(fin_t)) and A.negocio_abre(NEG, dt.
 # limpieza
 borrar_negocio(NEG)
 sql("DELETE FROM conversaciones_chat"); sql("DELETE FROM clientes")
-print('\nRESULTADO:', 'TODO OK' if ok else 'HAY FALLOS')
+print('\n' + 'RESULTADO: ' + ('TODO OK' if ok else 'HAY FALLOS'), flush=True)   # una sola escritura: el hilo del programador no la parte
