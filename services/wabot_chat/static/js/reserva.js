@@ -86,7 +86,7 @@
   const proPorId = (id) => PROS.find((p) => p.id === id);
   const pasos = () => {
     const l = ['servicio'];
-    if (!E.servicio || prosPara(E.servicio).length > 1) l.push('profesional');
+    if (PROS.length > 1 && (!E.servicio || prosPara(E.servicio).length > 1)) l.push('profesional');
     if (conDonde()) l.push('donde');
     l.push('horario', 'datos');
     return l;
