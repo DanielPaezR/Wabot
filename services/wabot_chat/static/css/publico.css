@@ -596,3 +596,34 @@ h2 { font-family: var(--display); font-weight: 600; font-size: 23px; letter-spac
 .redes-perfil a:active { transform: scale(.97); }
 .redes-perfil .ic { width: 17px; height: 17px; color: var(--acento); }
 .redes-perfil span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 160px; }
+
+/* ───────── ¿dónde? (local o a domicilio) ───────── */
+.opciones-donde { margin-bottom: 16px; }
+#caja-direccion { display: grid; gap: 14px; }
+#caja-direccion.oculto { display: none; }
+.buscador-dir { position: relative; }
+.buscador-dir .ic { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; color: var(--texto-3); pointer-events: none; }
+.buscador-dir input { width: 100%; padding-left: 42px !important; }
+.sugerencias { list-style: none; background: var(--sup-2); border: 1px solid var(--linea); border-radius: var(--r-lg); overflow: hidden; }
+.sugerencias.oculto { display: none; }
+.sugerencias li + li { border-top: 1px solid var(--linea); }
+.sugerencias button { display: flex; gap: 10px; align-items: flex-start; width: 100%; padding: 12px 14px; text-align: left; background: none; border: 0; color: var(--texto); cursor: pointer; font: inherit; }
+.sugerencias button:hover, .sugerencias button:focus-visible { background: var(--acento-suave); outline: none; }
+.sugerencias .ic { width: 16px; height: 16px; margin-top: 2px; color: var(--acento); flex: none; }
+.sugerencias span { display: grid; gap: 2px; min-width: 0; }
+.sugerencias strong { font-weight: 600; font-size: 14.5px; }
+.sugerencias small { color: var(--texto-3); font-size: 12.5px; }
+.sin-sugerencias { padding: 12px 14px; color: var(--texto-3); font-size: 13.5px; }
+.cotizacion { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: var(--r-lg);
+  background: var(--acento-suave); border: 1px solid var(--acento); color: var(--texto-2); font-size: 14px; }
+.cotizacion > .ic { width: 20px; height: 20px; color: var(--acento); flex: none; }
+.cotizacion > div { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.cotizacion strong { color: var(--texto); font-weight: 600; font-size: 14px; }
+.cotizacion span { font-size: 12.5px; color: var(--texto-3); }
+.cotizacion-recargo { display: grid; text-align: right; font-weight: 700; color: var(--texto) !important; font-size: 15px !important; white-space: nowrap; }
+.cotizacion-recargo small { font-weight: 500; font-size: 11px; color: var(--texto-3); }
+.tarifas { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12.5px; color: var(--texto-3); }
+.tarifas span { width: 100%; }
+.tarifas b { font-weight: 500; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--linea); color: var(--texto-2); }
+.boleto-total { display: flex; justify-content: space-between; margin-top: 10px; font-size: 13.5px; color: var(--texto-2); }
+.boleto-total.total { padding-top: 10px; border-top: 1px dashed var(--linea); color: var(--texto); font-size: 15px; }

@@ -218,6 +218,10 @@ def importar(d, fotos, subir=None):
         })
         if n.get('color_acento'):
             config['color_acento'] = n['color_acento']
+        if 'atiende_local' in n:
+            config['atiende_local'] = bool(n['atiende_local'])
+        if isinstance(n.get('domicilio'), dict):           # casa de salida, recargos por distancia, margen
+            config['domicilio'] = n['domicilio']
         valores = (n['nombre'].strip(), _digitos(n['whatsapp']), n['tipo_negocio'], n.get('emoji') or '💈',
                    json.dumps(config, ensure_ascii=False), n.get('direccion') or '', n.get('descripcion') or '',
                    (n.get('instagram') or '').lstrip('@') or None, (n.get('tiktok') or '').lstrip('@') or None,
@@ -483,7 +487,11 @@ def plantilla():
             'nombre': 'Barbería Ejemplo', 'enlace': 'ejemplo', 'tipo_negocio': 'barberia', 'tipo_texto': 'Barbería',
             'descripcion': 'Cortes clásicos y modernos. Reserva en segundos.', 'whatsapp': '+57 300 123 4567',
             'pais': 'CO', 'zona_horaria': 'America/Bogota', 'zona': 'Medellín', 'direccion': 'Calle 10 # 20-30, Medellín',
-            'a_domicilio': False, 'color_acento': '#d4a857', 'idiomas': ['es'], 'instagram': '', 'tiktok': '',
+            'a_domicilio': False, 'atiende_local': True,
+            'domicilio': {'base': {'direccion': 'Dirección de salida (casa), solo si va a domicilio'},
+                          'tarifas': [{'hasta_km': 3, 'recargo': 5000}, {'hasta_km': 6, 'recargo': 8000}],
+                          'max_km': 12, 'margen_min': 10},
+            'color_acento': '#d4a857', 'idiomas': ['es'], 'instagram': '', 'tiktok': '',
             'saludo_asistente': '', 'politicas': {'pagos': 'Efectivo y transferencia.', 'cancelacion': '', 'retrasos': ''},
             'indicaciones_asistente': 'Tono cercano y amable.',
         },

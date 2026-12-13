@@ -22,6 +22,7 @@ from psycopg2.extras import RealDictCursor
 
 import database as db
 import disponibilidad
+import domicilio
 import i18n
 import localizacion
 
@@ -260,6 +261,12 @@ def asegurar_slugs(forzar=False):
             cur.execute('CREATE UNIQUE INDEX IF NOT EXISTS negocios_slug_unico ON negocios (lower(slug))')
             cur.execute('ALTER TABLE citas ADD COLUMN IF NOT EXISTS direccion_cliente TEXT')
             cur.execute('ALTER TABLE citas ADD COLUMN IF NOT EXISTS idioma_cliente TEXT')
+            # servicio a domicilio: dónde (coordenadas), cuánto se cobra por ir y a qué distancia queda
+            cur.execute('ALTER TABLE citas ADD COLUMN IF NOT EXISTS modalidad TEXT')
+            cur.execute('ALTER TABLE citas ADD COLUMN IF NOT EXISTS lat_cliente DOUBLE PRECISION')
+            cur.execute('ALTER TABLE citas ADD COLUMN IF NOT EXISTS lng_cliente DOUBLE PRECISION')
+            cur.execute('ALTER TABLE citas ADD COLUMN IF NOT EXISTS recargo_domicilio NUMERIC(12, 2)')
+            cur.execute('ALTER TABLE citas ADD COLUMN IF NOT EXISTS distancia_km NUMERIC(8, 2)')
             cur.execute('SELECT id, nombre, slug FROM negocios ORDER BY id')
             filas = cur.fetchall()
             usados = {f['slug'].lower() for f in filas if f['slug']}
@@ -353,6 +360,7 @@ def _negocio_desde_fila(fila, publico=False):
     tr = lambda texto: i18n.del_negocio(texto, traducciones, idioma)
     vocab = i18n.vocabulario(tipo, idioma)
     politicas = config.get('politicas') if isinstance(config.get('politicas'), dict) else {}
+    dom = domicilio.config_domicilio(config)
     pais = localizacion.configuracion_pais(n['id'])
     wa = re.sub(r'\D', '', str(n.get('telefono_whatsapp') or ''))
     if wa and pais.get('prefijo') and not wa.startswith(pais['prefijo']) and len(wa) <= 10:
@@ -365,7 +373,12 @@ def _negocio_desde_fila(fila, publico=False):
         'tipo_legible': tr(config.get('tipo_texto')) or i18n.tipo_legible(tipo, idioma),
         'es_alquiler': tipo in TIPOS_ALQUILER,
         'descripcion': tr((n.get('descripcion') or config.get('descripcion') or '').strip()),
-        'a_domicilio': bool(config.get('a_domicilio')),
+        'a_domicilio': dom['activo'],
+        'atiende_local': dom['local'],
+        'modalidad': 'ambos' if dom['activo'] and dom['local'] else ('domicilio' if dom['activo'] else 'local'),
+        'dom': dom,
+        'punto_local': ({'lat': float(n['latitud']), 'lng': float(n['longitud'])} if n.get('latitud') and n.get('longitud')
+                        else dom['base']),
         'zona': tr(config.get('zona') or '') or localizacion.PAISES.get(localizacion.configuracion_pais(n['id'])['codigo'], {}).get('nombre', ''),
         'politicas': {k: tr(v) for k, v in politicas.items() if k in ('pagos', 'cancelacion', 'retrasos') and v},
         'saludo': tr(config.get('saludo_asistente') or ''),
@@ -693,15 +706,105 @@ def dias_abiertos(negocio_id, dias=DIAS_RESERVA):
     return resultado
 
 
-def horarios_para(negocio_id, servicio, profesionales, fecha, profesional_id=None):
-    """{'HH:MM': [ids de profesionales libres]} para el servicio en esa fecha."""
+def horarios_para(negocio_id, servicio, profesionales, fecha, profesional_id=None, negocio=None, destino=None):
+    """{'HH:MM': [ids de profesionales libres]} para el servicio en esa fecha.
+
+    Si el negocio atiende a domicilio (``negocio['a_domicilio']``), además se reserva el trayecto en moto desde la
+    cita anterior y hacia la siguiente (más el margen): las horas que no alcanzan se quitan y las demás se "corren".
+    ``destino``: dónde será la nueva cita ({'lat','lng'}); None si se desconoce (se usa un tiempo fijo)."""
     candidatos = [p for p in profesionales if hace_servicio(p, servicio['id'])
                   and (not profesional_id or p['id'] == int(profesional_id))]
     libres = defaultdict(list)
     for p in candidatos:
-        for hora in disponibilidad.horarios_libres(negocio_id, p['id'], fecha, duracion=servicio['duracion']):
+        horas = disponibilidad.horarios_libres(negocio_id, p['id'], fecha, duracion=servicio['duracion'])
+        if negocio and negocio.get('a_domicilio') and horas:
+            horas = domicilio.filtrar_por_desplazamiento(horas, servicio['duracion'], _citas_con_lugar(negocio, p['id'], fecha),
+                                                         destino, negocio['dom']['margen'])
+        for hora in horas:
             libres[hora].append(p['id'])
     return dict(sorted(libres.items(), key=lambda kv: disponibilidad.a_minutos(kv[0])))
+
+
+def _citas_con_lugar(negocio, profesional_id, fecha):
+    """Citas del día del profesional con su ubicación (para calcular desplazamientos)."""
+    conn = _conn()
+    try:
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        cur.execute('''SELECT c.hora, COALESCE(c.duracion_minutos, s.duracion, 30) AS duracion, c.modalidad,
+                              c.lat_cliente, c.lng_cliente, c.estado
+                       FROM citas c LEFT JOIN servicios s ON s.id = c.servicio_id
+                       WHERE c.profesional_id = %s AND c.fecha = %s
+                         AND c.estado IN ('confirmado', 'confirmada', 'pendiente', 'completado')''', (profesional_id, str(fecha)))
+        filas = cur.fetchall()
+    finally:
+        conn.close()
+    resultado = []
+    for c in filas:
+        ini = disponibilidad.a_minutos(c['hora'])
+        if ini is None:
+            continue
+        if c.get('lat_cliente') is not None and c.get('lng_cliente') is not None:
+            lugar = {'lat': float(c['lat_cliente']), 'lng': float(c['lng_cliente'])}
+        elif c.get('modalidad') == 'local':
+            lugar = negocio.get('punto_local')
+        else:
+            lugar = None
+        resultado.append({'inicio': ini, 'fin': ini + int(c['duracion'] or 30), 'lugar': lugar})
+    return resultado
+
+
+def _moneda_negocio(negocio_id):
+    conn = _conn()
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT COALESCE(moneda, 'COP') FROM servicios WHERE negocio_id = %s AND activo ORDER BY id LIMIT 1", (negocio_id,))
+        fila = cur.fetchone()
+        valor = (fila[0] if not hasattr(fila, 'keys') else list(fila.values())[0]) if fila else 'COP'
+        return valor or 'COP'
+    finally:
+        conn.close()
+
+
+def _serializador_lugar():
+    return URLSafeSerializer(current_app.secret_key, salt='wabot-lugar')
+
+
+def firmar_lugar(negocio_id, lugar):
+    """Token con la dirección y coordenadas elegidas: el navegador no puede cambiarlas para pagar menos recargo."""
+    return _serializador_lugar().dumps({'n': int(negocio_id), 'd': lugar['direccion'], 'a': lugar['lat'], 'o': lugar['lng']})
+
+
+def leer_lugar(negocio_id, token):
+    if not token:
+        return None
+    try:
+        d = _serializador_lugar().loads(token)
+    except BadSignature:
+        return None
+    if int(d.get('n', -1)) != int(negocio_id):
+        return None
+    return {'direccion': d.get('d') or '', 'lat': float(d['a']), 'lng': float(d['o'])}
+
+
+def _destino_de(negocio, modalidad, lugar):
+    """Punto de la nueva cita: el del cliente (a domicilio) o el del local."""
+    if modalidad == 'domicilio':
+        return {'lat': lugar['lat'], 'lng': lugar['lng']} if lugar else None
+    return negocio.get('punto_local')
+
+
+def _km_txt(km):
+    return str(km).replace('.', ',') if i18n.actual() != 'en' else str(km)
+
+
+def _region(negocio_id):
+    return (localizacion.configuracion_pais(negocio_id).get('codigo') or 'CO').lower()
+
+
+def _modalidad_pedida(negocio, valor):
+    if negocio['modalidad'] == 'ambos':
+        return 'domicilio' if valor == 'domicilio' else 'local'
+    return negocio['modalidad']
 
 
 def _carga_del_dia(profesional_ids, fecha):
@@ -745,6 +848,9 @@ def _datos_reserva(negocio, servicios, profesionales):
         'negocio': {'id': negocio['id'], 'nombre': negocio['nombre'], 'slug': negocio['slug'],
                     'direccion': negocio['direccion'], 'whatsapp': negocio['whatsapp'],
                     'a_domicilio': negocio['a_domicilio'], 'zona': negocio['zona'], 'idioma': negocio['idioma'],
+                    'modalidad': negocio['modalidad'], 'google': domicilio.hay_google(),
+                    'tarifas': [{'hasta_km': t['hasta_km'], 'recargo_txt': formatear_precio(t['recargo'], _moneda_negocio(negocio['id']))}
+                                for t in negocio['dom']['tarifas']] if negocio['a_domicilio'] else [],
                     'pro': negocio['vocab']['pro'], 'pros': negocio['vocab']['pros'],
                     'tel_ejemplo': negocio['pais']['ejemplo'], 'tel_digitos': negocio['pais']['digitos'],
                     'tel_prefijo': negocio['pais'].get('prefijo') or ''},
@@ -848,7 +954,10 @@ def api_horarios(negocio_id):
     except ValueError:
         return jsonify({'ok': False, 'error': i18n.t('err_fecha')}), 400
     profesionales = profesionales_de(negocio_id)
-    libres = horarios_para(negocio_id, servicio, profesionales, fecha, profesional_id)
+    negocio = negocio_por_id(negocio_id, publico=True)
+    modalidad = _modalidad_pedida(negocio, request.args.get('modalidad'))
+    destino = _destino_de(negocio, modalidad, leer_lugar(negocio_id, request.args.get('lugar')))
+    libres = horarios_para(negocio_id, servicio, profesionales, fecha, profesional_id, negocio=negocio, destino=destino)
     respuesta = {'ok': True, 'fecha': fecha, 'fecha_txt': fecha_larga(fecha),
                  'horarios': [{'hora': h, 'txt': hora_12(h), 'pros': ids} for h, ids in libres.items()]}
     if not libres:
@@ -857,7 +966,7 @@ def api_horarios(negocio_id):
         for d in dias_abiertos(negocio_id):
             if d['fecha'] <= fecha or not d['abierto']:
                 continue
-            otros = horarios_para(negocio_id, servicio, profesionales, d['fecha'], profesional_id)
+            otros = horarios_para(negocio_id, servicio, profesionales, d['fecha'], profesional_id, negocio=negocio, destino=destino)
             if otros:
                 primera = next(iter(otros))
                 respuesta['siguiente'] = {'fecha': d['fecha'], 'hora': primera, 'txt': f"{fecha_larga(d['fecha'])} · {hora_12(primera)}"}
@@ -865,6 +974,45 @@ def api_horarios(negocio_id):
             if (datetime.strptime(d['fecha'], '%Y-%m-%d').date() - base).days > 14:
                 break
     return jsonify(respuesta)
+
+
+@bp.route('/api/reserva/<int:negocio_id>/lugares')
+def api_lugares(negocio_id):
+    """Sugerencias de direcciones mientras el cliente escribe (Google Places, con la clave en el servidor)."""
+    negocio = _negocio_api(negocio_id)
+    if not negocio['a_domicilio']:
+        return jsonify({'ok': False}), 404
+    if not permitir(f'lugares:{request.remote_addr}', 120, 600):
+        return jsonify({'ok': False, 'sugerencias': []}), 429
+    sugerencias = domicilio.autocompletar(request.args.get('q', ''), negocio['dom']['base'], request.args.get('s'),
+                                          region=_region(negocio_id))
+    return jsonify({'ok': True, 'google': domicilio.hay_google(), 'sugerencias': sugerencias})
+
+
+@bp.route('/api/reserva/<int:negocio_id>/cotizar', methods=['POST'])
+def api_cotizar(negocio_id):
+    """Dirección elegida -> distancia en moto desde la casa del negocio, minutos y recargo por domicilio."""
+    negocio = _negocio_api(negocio_id)
+    if not negocio['a_domicilio']:
+        return jsonify({'ok': False}), 404
+    if not permitir(f'cotizar:{request.remote_addr}', 60, 600):
+        return jsonify({'ok': False, 'error': i18n.t('err_demasiados')}), 429
+    d = request.get_json(silent=True) or {}
+    region = _region(negocio_id)
+    lugar = None
+    if d.get('place_id'):
+        lugar = domicilio.detalle_lugar(str(d['place_id']), d.get('s'))
+    elif d.get('texto'):
+        lugar = domicilio.buscar_direccion(str(d['texto']), negocio['dom']['base'], region)
+    if not lugar:
+        return jsonify({'ok': False, 'error': i18n.t('sin_sugerencias')}), 404
+    cot = domicilio.cotizar(negocio['dom'], lugar)
+    moneda = _moneda_negocio(negocio_id)
+    if cot['recargo'] is None:
+        return jsonify({'ok': False, 'fuera': True, 'error': i18n.t('fuera_de_zona', km=_km_txt(cot['km']))}), 400
+    return jsonify({'ok': True, 'lugar': firmar_lugar(negocio_id, lugar), 'direccion': lugar['direccion'],
+                    'km': cot['km'], 'minutos': cot['minutos'], 'estimado': cot['estimado'],
+                    'recargo': cot['recargo'], 'recargo_txt': formatear_precio(cot['recargo'], moneda) if cot['recargo'] else ''})
 
 
 def _guardar_cliente(negocio_id, telefono, nombre):
@@ -940,6 +1088,9 @@ def api_reservar(negocio_id):
     telefono = localizacion.normalizar_telefono(telefono_txt, negocio_id,
                                                 permisivo=telefono_txt.startswith('+') or telefono_txt.startswith('00'))
     direccion = re.sub(r'\s+', ' ', str(datos.get('direccion') or '')).strip()[:200]
+    detalle = re.sub(r'\s+', ' ', str(datos.get('detalle') or '')).strip()[:120]
+    modalidad = _modalidad_pedida(negocio, datos.get('modalidad'))
+    lugar = leer_lugar(negocio_id, datos.get('lugar')) if modalidad == 'domicilio' else None
     fecha = str(datos.get('fecha') or '')[:10]
     hora = _hhmm(datos.get('hora'))
     try:
@@ -954,8 +1105,24 @@ def api_reservar(negocio_id):
         pais = negocio['pais']
         return jsonify({'ok': False, 'campo': 'telefono',
                         'error': i18n.t('err_telefono', digitos=pais['digitos'], ejemplo=pais['ejemplo'])}), 400
-    if negocio['a_domicilio'] and len(direccion) < 4:
-        return jsonify({'ok': False, 'campo': 'direccion', 'error': i18n.t('err_direccion')}), 400
+    recargo, distancia = 0, None
+    if modalidad == 'domicilio':
+        if lugar:
+            direccion = lugar['direccion'] + (f' · {detalle}' if detalle else '')
+            cot = domicilio.cotizar(negocio['dom'], lugar)
+            if cot['recargo'] is None:
+                return jsonify({'ok': False, 'campo': 'direccion', 'error': i18n.t('fuera_de_zona', km=_km_txt(cot['km']))}), 400
+            recargo, distancia = cot['recargo'], cot['km']
+        elif domicilio.hay_google():
+            return jsonify({'ok': False, 'campo': 'direccion', 'error': i18n.t('elige_de_lista')}), 400
+        else:
+            if detalle:
+                direccion = (direccion + ' · ' + detalle).strip(' ·')
+            if len(direccion) < 4:
+                return jsonify({'ok': False, 'campo': 'direccion', 'error': i18n.t('err_direccion')}), 400
+            recargo = domicilio.recargo_para(negocio['dom'], None) or 0
+    else:
+        direccion = ''
     servicio = next((s for s in servicios_de(negocio_id) if s['id'] == servicio_id), None)
     if not servicio or not hora:
         return jsonify({'ok': False, 'error': i18n.t('err_datos')}), 400
@@ -969,7 +1136,8 @@ def api_reservar(negocio_id):
 
     profesionales = profesionales_de(negocio_id)
     localizacion.fijar_negocio(negocio_id)
-    libres = horarios_para(negocio_id, servicio, profesionales, fecha, profesional_id)
+    destino = _destino_de(negocio, modalidad, lugar)
+    libres = horarios_para(negocio_id, servicio, profesionales, fecha, profesional_id, negocio=negocio, destino=destino)
     candidatos = libres.get(hora, [])
     if not candidatos:
         return jsonify({'ok': False, 'ocupado': True, 'error': i18n.t('err_ocupado')}), 409
@@ -991,8 +1159,11 @@ def api_reservar(negocio_id):
     try:
         cur = conn.cursor()
         # dirección (negocios a domicilio) e idioma del cliente (recordatorios en su idioma)
-        cur.execute('UPDATE citas SET direccion_cliente = %s, idioma_cliente = %s WHERE id = %s',
-                    (direccion or None, i18n.actual(), cita_id))
+        cur.execute('''UPDATE citas SET direccion_cliente = %s, idioma_cliente = %s, modalidad = %s, lat_cliente = %s,
+                       lng_cliente = %s, recargo_domicilio = %s, distancia_km = %s WHERE id = %s''',
+                    (direccion or None, i18n.actual(), modalidad if negocio['a_domicilio'] else None,
+                     lugar['lat'] if lugar else None, lugar['lng'] if lugar else None,
+                     recargo or None, distancia, cita_id))
         conn.commit()
     except Exception as e:
         conn.rollback()
@@ -1003,7 +1174,11 @@ def api_reservar(negocio_id):
     fecha_txt = fecha_larga(fecha)
     # Avisos al equipo: siempre en español y con el nombre del servicio tal como lo escribió el negocio
     servicio_es = next((s['nombre'] for s in _servicios_crudos(negocio_id) if s['id'] == servicio_id), servicio['nombre'])
+    moneda = _moneda_negocio(negocio_id)
+    recargo_txt = formatear_precio(recargo, moneda) if recargo else ''
     donde = f" · 📍 {direccion}" if direccion else ''
+    if recargo:
+        donde += f" · domicilio +{formatear_precio(recargo, moneda)}" + (f" ({distancia:g} km)" if distancia is not None else '')
     _avisar_profesional(elegido['id'], 'Nueva cita',
                         f"{nombre} · {servicio_es} · {fecha_corta(fecha, 'es')} a las {hora_12(hora, 'es')}{donde}",
                         cita_id)
@@ -1021,7 +1196,9 @@ def api_reservar(negocio_id):
         'cita': {
             'id': cita_id, 'fecha': fecha, 'hora': hora, 'fecha_txt': fecha_txt, 'hora_txt': hora_12(hora),
             'servicio': servicio['nombre'], 'precio_txt': servicio['precio_txt'], 'duracion': servicio['duracion'],
-            'duracion_txt': servicio['duracion_txt'], 'direccion': direccion,
+            'duracion_txt': servicio['duracion_txt'], 'direccion': direccion, 'modalidad': modalidad,
+            'recargo_txt': recargo_txt, 'distancia_km': distancia,
+            'total_txt': formatear_precio(servicio['precio'] + recargo, moneda) if recargo and servicio['precio'] > 0 else '',
             'profesional': elegido['nombre'], 'profesional_foto': elegido['foto'], 'profesional_iniciales': elegido['iniciales'],
             'google': _enlace_google(negocio, servicio['nombre'], elegido['nombre'], fecha, hora, servicio['duracion'], direccion),
         },

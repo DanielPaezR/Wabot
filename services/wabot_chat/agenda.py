@@ -18,6 +18,7 @@ from psycopg2.extras import RealDictCursor
 
 import database as db
 import disponibilidad
+import domicilio
 import i18n
 import localizacion
 import publico
@@ -213,7 +214,7 @@ def _citas_rango(negocio_id, desde, hasta, profesional_ids):
         cur = conn.cursor(cursor_factory=RealDictCursor)
         cur.execute('''
             SELECT c.id, c.fecha, c.hora, c.estado, c.cliente_nombre, c.cliente_telefono, c.profesional_id, c.direccion_cliente,
-                   c.idioma_cliente,
+                   c.idioma_cliente, c.modalidad, c.lat_cliente, c.lng_cliente, c.recargo_domicilio, c.distancia_km,
                    (c.created_at IS NOT NULL AND now() - c.created_at < interval '3 hours') AS reciente,
                    COALESCE(c.duracion_minutos, s.duracion, 30) AS duracion,
                    s.nombre AS servicio, s.precio, COALESCE(s.moneda, 'COP') AS moneda, p.nombre AS profesional
@@ -257,7 +258,18 @@ def _formatear(negocio, c):
     })
     if c.get('direccion_cliente'):
         item['direccion'] = c['direccion_cliente']
-        item['mapa'] = 'https://www.google.com/maps/search/?api=1&query=' + quote(c['direccion_cliente'] + ', ' + (negocio.get('zona') or ''))
+        if c.get('lat_cliente') is not None and c.get('lng_cliente') is not None:
+            item['mapa'] = 'https://www.google.com/maps/dir/?api=1&travelmode=two-wheeler&destination=%s,%s' % (c['lat_cliente'], c['lng_cliente'])
+        else:
+            item['mapa'] = 'https://www.google.com/maps/search/?api=1&query=' + quote(c['direccion_cliente'] + ', ' + (negocio.get('zona') or ''))
+    item['modalidad'] = c.get('modalidad') or ('domicilio' if c.get('direccion_cliente') else 'local')
+    recargo = float(c.get('recargo_domicilio') or 0)
+    if recargo:
+        item['recargo_txt'] = publico.formatear_precio(recargo, c['moneda'])
+        if item['precio']:
+            item['total_txt'] = publico.formatear_precio(item['precio'] + recargo, c['moneda'])
+    if c.get('distancia_km') is not None:
+        item['distancia_km'] = float(c['distancia_km'])
     wa = _whatsapp(negocio, c['cliente_telefono'])
     if wa:
         item['whatsapp'] = wa
@@ -477,10 +489,22 @@ def api_nueva_cita():
     if not cita_id:
         return jsonify({'ok': False, 'error': 'Ese horario se cruza con otra cita o un bloqueo'}), 409
     if direccion:
+        # Si hay Google Maps, se ubica la dirección: sirve para calcular trayectos y el recargo por distancia
+        lugar, recargo, distancia = None, None, None
+        negocio_dom = (publico.negocio_por_id(q['negocio_id']) or {}).get('dom')
+        if negocio_dom:
+            if negocio_dom['activo'] and domicilio.hay_google():
+                lugar = domicilio.buscar_direccion(direccion, negocio_dom['base'],
+                                                   (localizacion.configuracion_pais(q['negocio_id']).get('codigo') or 'CO').lower())
+                if lugar:
+                    cot = domicilio.cotizar(negocio_dom, lugar)
+                    recargo, distancia = cot['recargo'], cot['km']
         conn = db.get_db_connection()
         try:
             cur = conn.cursor()
-            cur.execute('UPDATE citas SET direccion_cliente = %s WHERE id = %s', (direccion, cita_id))
+            cur.execute('''UPDATE citas SET direccion_cliente = %s, modalidad = 'domicilio', lat_cliente = %s, lng_cliente = %s,
+                           recargo_domicilio = %s, distancia_km = %s WHERE id = %s''',
+                        (direccion, lugar['lat'] if lugar else None, lugar['lng'] if lugar else None, recargo or None, distancia, cita_id))
             conn.commit()
         finally:
             conn.close()
