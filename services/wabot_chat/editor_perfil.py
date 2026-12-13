@@ -80,6 +80,14 @@ def datos_editor(negocio_id):
         esp = (p.get('especialidad') or '').strip()
         if esp and esp.lower() not in ('general', 'sin especialidad', 'especialista'):
             externos.append({'texto': esp, 'donde': f"Especialidad de {p['nombre']}"})
+    try:
+        import marketing
+        for pr in marketing.promociones_de(negocio_id, solo_vigentes=True):
+            externos.append({'texto': pr['titulo'].strip(), 'donde': 'Promoción'})
+            if pr['descripcion'].strip():
+                externos.append({'texto': pr['descripcion'].strip(), 'donde': f"Descripción de {pr['titulo']}"})
+    except Exception as e:
+        print(f'⚠️ No se pudieron leer las promociones para traducir: {e}')
     vistos, unicos = set(), []
     for e in externos:
         if e['texto'] and e['texto'] not in vistos:

@@ -265,7 +265,7 @@
     abrirHoja(mayus(E.dia.fecha_txt), c.cliente, `
       <div class="ag-detalle">
         <div class="ag-detalle-fila"><span class="avatar avatar-sm">${esc(c.iniciales)}</span><div><strong>${esc(c.cliente)}</strong><span>${c.telefono ? esc(c.telefono) : 'Sin teléfono'}</span></div>${estadoPill(c)}</div>
-        <div class="ag-detalle-fila">${ic('scissors')}<div><strong>${esc(c.servicio)}</strong><span>${esc(c.duracion_txt)} · ${esc(c.precio_txt)}</span></div></div>
+        <div class="ag-detalle-fila">${ic('scissors')}<div><strong>${esc(c.servicio)}</strong><span>${esc(c.duracion_txt)} · ${esc(c.precio_txt)}${c.promo ? ` (promo, antes ${esc(c.antes_txt)})` : ''}</span></div></div>
         <div class="ag-detalle-fila">${ic('clock')}<div><strong>${esc(c.hora_txt)} – ${esc(c.fin_txt)}</strong><span>${pro ? 'con ' + esc(pro.nombre) : ''}</span></div></div>
         ${c.direccion ? `<div class="ag-detalle-fila">${ic('home')}<div><strong>${esc(c.direccion)}</strong><span>A domicilio${c.distancia_km != null ? ' · ' + String(c.distancia_km).replace('.', ',') + ' km de tu casa' : ''}${c.recargo_txt ? ' · recargo ' + esc(c.recargo_txt) : ''}${c.total_txt ? ' · total ' + esc(c.total_txt) : ''}</span></div>
           <a class="boton boton-suave boton-chico" href="${esc(c.mapa)}" target="_blank" rel="noopener">${ic('route')}Mapa</a></div>` : ''}

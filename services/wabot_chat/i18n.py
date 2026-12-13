@@ -186,6 +186,8 @@ _T = {
                      'Invalid number: use {digitos} digits (e.g. {ejemplo}) or your international number with +',
                      'Ongeldig nummer: gebruik {digitos} cijfers (bv. {ejemplo}) of je internationale nummer met +',
                      'Number invalido: usa {digitos} cifra (p.e. {ejemplo}) of bo number internacional cu +'),
+    'promo_hasta': ('Hasta el {fecha}', 'Until {fecha}', 'Tot {fecha}', 'Te {fecha}'),
+    'promocion': ('Promoción', 'Promotion', 'Actie', 'Promoshon'),
     'donde_te_atendemos': ('¿Dónde te atendemos?', 'Where should we serve you?', 'Waar mogen we je helpen?', 'Unda nos ta atendebo?'),
     'en_el_local': ('En el local', 'At our place', 'In de salon', 'Na nos lokal'),
     'en_el_local_sub': ('Vienes tú', 'You come to us', 'Jij komt naar ons', 'Bo ta bin cerca nos'),

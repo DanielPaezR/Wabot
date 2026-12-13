@@ -214,7 +214,7 @@ def _citas_rango(negocio_id, desde, hasta, profesional_ids):
         cur = conn.cursor(cursor_factory=RealDictCursor)
         cur.execute('''
             SELECT c.id, c.fecha, c.hora, c.estado, c.cliente_nombre, c.cliente_telefono, c.profesional_id, c.direccion_cliente,
-                   c.idioma_cliente, c.modalidad, c.lat_cliente, c.lng_cliente, c.recargo_domicilio, c.distancia_km,
+                   c.idioma_cliente, c.modalidad, c.lat_cliente, c.lng_cliente, c.recargo_domicilio, c.distancia_km, c.precio_promo,
                    (c.created_at IS NOT NULL AND now() - c.created_at < interval '3 hours') AS reciente,
                    COALESCE(c.duracion_minutos, s.duracion, 30) AS duracion,
                    s.nombre AS servicio, s.precio, COALESCE(s.moneda, 'COP') AS moneda, p.nombre AS profesional
@@ -256,6 +256,11 @@ def _formatear(negocio, c):
         'precio': float(c['precio'] or 0), 'precio_txt': publico.formatear_precio(c['precio'], c['moneda']),
         'nueva': bool(c.get('reciente')),
     })
+    if c.get('precio_promo') is not None:
+        item['antes_txt'] = item['precio_txt']
+        item['precio'] = float(c['precio_promo'])
+        item['precio_txt'] = publico.formatear_precio(c['precio_promo'], c['moneda'])
+        item['promo'] = True
     if c.get('direccion_cliente'):
         item['direccion'] = c['direccion_cliente']
         if c.get('lat_cliente') is not None and c.get('lng_cliente') is not None:

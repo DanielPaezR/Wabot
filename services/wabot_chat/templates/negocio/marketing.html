@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="es" data-bs-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Marketing · {{ datos.nombre }}</title>
+  <meta name="theme-color" content="#0a0a0d">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/wabot-ui.css') }}?v=3">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/wabot-panel.css') }}?v=3">
+  <style>
+    body { background: var(--wb-bg); font-family: var(--wb-font); color: var(--wb-text); }
+    .mk { max-width: 1180px; margin: 0 auto; padding: 18px 16px 80px; display: grid; gap: 18px; }
+    .mk *, .mk *::before, .mk *::after { box-sizing: border-box; }
+    .sec { background: var(--wb-surface); border: 1px solid var(--wb-line); border-radius: var(--wb-r-lg); padding: 18px 20px; min-width: 0; }
+    .sec > h2 { display: flex; align-items: center; gap: 10px; font-family: var(--wb-display); font-weight: 600; font-size: 20px; margin: 0 0 4px; }
+    .sec > h2 b { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; font: 700 14px var(--wb-font); background: var(--wb-accent-soft); color: var(--wb-accent); }
+    .ayuda { color: var(--wb-text-3); font-size: 13.5px; margin: 0 0 14px; line-height: 1.5; }
+    .campo { display: grid; gap: 6px; min-width: 0; }
+    .campo > span { font-size: 13px; font-weight: 600; color: var(--wb-text-2); }
+    .campo small { color: var(--wb-text-3); font-size: 12.5px; }
+    .campo input, .campo select, .campo textarea {
+      width: 100%; height: 44px; border-radius: 12px; padding: 0 14px; font: 15px var(--wb-font); color: var(--wb-text);
+      background: var(--wb-bg); border: 1px solid var(--wb-line-strong); outline: none; transition: border-color .15s, box-shadow .15s;
+    }
+    .campo textarea { height: auto; min-height: 64px; padding: 10px 14px; resize: vertical; }
+    .campo input:focus, .campo select:focus, .campo textarea:focus { border-color: var(--wb-accent); box-shadow: 0 0 0 4px var(--wb-accent-soft); }
+    .campo.error input, .campo.error select { border-color: var(--wb-bad); }
+    .fila { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .rejilla2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .rejilla3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .segmento { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 14px; background: var(--wb-surface-2); border: 1px solid var(--wb-line); }
+    .segmento button { border: 0; background: none; color: var(--wb-text-2); font: 600 13.5px var(--wb-font); padding: 8px 12px; border-radius: 10px; cursor: pointer; }
+    .segmento button.activo { background: var(--wb-accent); color: var(--wb-accent-ink); }
+    .segmento button:disabled { opacity: .4; cursor: not-allowed; }
+
+    /* enlace y QR */
+    .enlace { display: grid; grid-template-columns: minmax(0, 1fr) 210px; gap: 20px; align-items: start; }
+    .enlace-url { display: flex; gap: 8px; }
+    .enlace-url input { flex: 1; min-width: 0; height: 46px; border-radius: 12px; padding: 0 14px; font: 15px var(--wb-font); color: var(--wb-text); background: var(--wb-bg); border: 1px solid var(--wb-line-strong); }
+    .qr-caja { background: #fff; border-radius: 18px; padding: 12px; display: grid; gap: 6px; justify-items: center; }
+    .qr-caja img { width: 100%; aspect-ratio: 1; image-rendering: pixelated; }
+    .qr-caja span { color: #141312; font-weight: 700; font-size: 12.5px; text-align: center; }
+    .acciones { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
+    /* promociones */
+    .promos { display: grid; gap: 10px; }
+    .promo { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 14px 16px; border-radius: 16px; background: var(--wb-surface-2); border: 1px solid var(--wb-line); }
+    .promo.inactiva { opacity: .6; }
+    .promo-sello { width: 56px; height: 56px; border-radius: 14px; display: grid; place-items: center; font: 700 16px var(--wb-font); background: var(--wb-accent-soft); color: var(--wb-accent); text-align: center; line-height: 1.1; }
+    .promo strong { display: block; font-size: 15.5px; }
+    .promo small { display: block; color: var(--wb-text-3); font-size: 12.5px; margin-top: 2px; }
+    .promo s { color: var(--wb-text-3); }
+    .chip { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; margin-left: 6px; vertical-align: middle; }
+    .chip.ok { background: var(--wb-ok-soft); color: var(--wb-ok-text); }
+    .chip.off { background: var(--wb-surface-3); color: var(--wb-text-3); }
+    .chip.warn { background: var(--wb-warn-soft); color: var(--wb-warn-text); }
+    .promo-acciones { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+    .boton-chico { height: 34px !important; padding: 0 12px !important; font-size: 13px !important; }
+    .vacio { text-align: center; color: var(--wb-text-3); padding: 18px; border: 1px dashed var(--wb-line-strong); border-radius: 16px; }
+    .form-promo { margin-top: 14px; padding: 16px; border-radius: 16px; border: 1px solid var(--wb-accent-line); background: var(--wb-surface-2); display: grid; gap: 12px; }
+    .form-promo[hidden] { display: none; }
+    .previo { font-size: 13.5px; color: var(--wb-text-2); }
+    .previo b { color: var(--wb-accent); }
+    .error-txt { color: var(--wb-bad-text); font-size: 13.5px; }
+    .check { display: inline-flex; gap: 8px; align-items: center; font-size: 14px; cursor: pointer; }
+    .check input { accent-color: var(--wb-accent); width: 18px; height: 18px; }
+
+    /* flyer */
+    .flyer { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 400px); gap: 22px; align-items: start; }
+    .paso { display: grid; gap: 10px; padding-bottom: 16px; margin-bottom: 16px; border-bottom: 1px solid var(--wb-line); }
+    .paso:last-child { border-bottom: 0; margin-bottom: 0; }
+    .paso > strong { font-size: 14px; }
+    .opciones { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; max-height: 240px; overflow: auto; }
+    .opciones button { display: flex; gap: 10px; align-items: center; text-align: left; padding: 8px; border-radius: 12px; border: 1px solid var(--wb-line); background: var(--wb-bg); color: var(--wb-text); cursor: pointer; font: 13px var(--wb-font); }
+    .opciones button.activa { border-color: var(--wb-accent); background: var(--wb-accent-soft); }
+    .opciones img, .opciones i { width: 36px; height: 36px; border-radius: 8px; object-fit: cover; flex: none; display: grid; place-items: center; font-style: normal; background: var(--wb-surface-3); font-weight: 700; font-size: 12px; }
+    .opciones span { display: grid; min-width: 0; }
+    .opciones span b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+    .opciones span small { color: var(--wb-text-3); }
+    .plantillas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .plantillas button { border: 2px solid transparent; border-radius: 12px; background: var(--wb-surface-2); padding: 6px; cursor: pointer; color: var(--wb-text); font: 600 12px var(--wb-font); display: grid; gap: 4px; }
+    .plantillas button.activa { border-color: var(--wb-accent); }
+    .plantillas canvas { width: 100%; border-radius: 8px; background: var(--wb-surface-3); aspect-ratio: 4 / 5; }
+    .plantillas.historia canvas { aspect-ratio: 9 / 16; }
+    .colores { display: flex; gap: 8px; flex-wrap: wrap; }
+    .colores button { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--wb-surface); box-shadow: 0 0 0 1px var(--wb-line-strong); cursor: pointer; }
+    .colores button.activo { box-shadow: 0 0 0 2px var(--wb-text); }
+    .vista { position: sticky; top: 16px; display: grid; gap: 10px; }
+    .vista-marco { border-radius: 16px; overflow: hidden; background: var(--wb-surface-2); border: 1px solid var(--wb-line); transition: opacity .2s; }
+    .vista-marco.dibujando { opacity: .6; }
+    .vista-marco canvas { width: 100%; display: block; }
+    .vista .fila .wb-btn { flex: 1; justify-content: center; }
+    .aviso { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--wb-surface-3); color: var(--wb-text); padding: 12px 18px; border-radius: 12px; box-shadow: var(--wb-shadow); z-index: 50; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+    .aviso.visible { opacity: 1; }
+    @media (max-width: 860px) {
+      .enlace, .flyer { grid-template-columns: minmax(0, 1fr); }
+      .enlace .qr-caja { max-width: 220px; }
+      .vista { position: static; }
+    }
+    @media (max-width: 560px) {
+      .rejilla2, .rejilla3 { grid-template-columns: 1fr; }
+      .plantillas { grid-template-columns: repeat(2, 1fr); }
+      .promo { grid-template-columns: auto minmax(0, 1fr); }
+      .promo-acciones { grid-column: 1 / -1; justify-content: flex-start; }
+      .sec { padding: 16px; }
+    }
+  </style>
+</head>
+<body class="wb-panel">
+  {% from '_panel_header.html' import panel_header with context %}
+  {% call panel_header('negocio', 'marketing', 'Marketing', subtitulo='Atrae clientes: tu enlace, QR, promociones y flyers') %}
+    <a class="wb-btn wb-btn-ghost" href="{{ datos.enlace }}" target="_blank" rel="noopener">Ver mi página</a>
+  {% endcall %}
+
+  <main class="mk">
+    <!-- 1. Enlace y QR -->
+    <section class="sec">
+      <h2><b>1</b>Tu página de reservas</h2>
+      <p class="ayuda">Compártela por WhatsApp y redes, o imprime el QR para la recepción, el espejo o la vitrina: tus clientes lo escanean y reservan en segundos, sin escribirte.</p>
+      <div class="enlace">
+        <div>
+          <label class="campo"><span>¿A dónde lleva?</span>
+            <select id="destino">
+              <option value="/{{ datos.slug }}">Tu perfil completo</option>
+              {% if datos.servicios %}<optgroup label="Un servicio (se abre listo para reservar)">
+                {% for s in datos.servicios %}<option value="/{{ datos.slug }}?servicio={{ s.id }}">{{ s.nombre }}</option>{% endfor %}
+              </optgroup>{% endif %}
+              {% if datos.profesionales|length > 1 %}<optgroup label="Un profesional">
+                {% for p in datos.profesionales if p.slug %}<option value="/{{ datos.slug }}/{{ p.slug }}">{{ p.nombre }}</option>{% endfor %}
+              </optgroup>{% endif %}
+            </select>
+          </label>
+          <div class="enlace-url" style="margin-top:12px">
+            <input id="url" readonly aria-label="Enlace">
+            <button type="button" class="wb-btn wb-btn-primary" id="copiar">Copiar</button>
+          </div>
+          <div class="acciones">
+            <a class="wb-btn wb-btn-ghost" id="abrir" target="_blank" rel="noopener">Abrir</a>
+            <button type="button" class="wb-btn wb-btn-ghost" id="whatsapp">Compartir por WhatsApp</button>
+            <button type="button" class="wb-btn wb-btn-ghost" id="descargar-qr">Descargar QR</button>
+            <button type="button" class="wb-btn wb-btn-ghost" id="cartel">Cartel para imprimir</button>
+          </div>
+        </div>
+        <div class="qr-caja"><img id="qr" alt="Código QR"><span>Escanea y reserva</span></div>
+      </div>
+    </section>
+
+    <!-- 2. Promociones -->
+    <section class="sec">
+      <div class="fila" style="justify-content:space-between">
+        <h2 style="margin:0"><b>2</b>Promociones</h2>
+        <button type="button" class="wb-btn wb-btn-primary" id="nueva-promo">+ Nueva promoción</button>
+      </div>
+      <p class="ayuda" style="margin-top:6px">Aparecen destacadas en tu página. Si la promoción es de un servicio, el descuento se aplica solo al reservarlo y tu equipo lo ve en la agenda.</p>
+      <form class="form-promo" id="form-promo" hidden novalidate>
+        <input type="hidden" name="id">
+        <div class="rejilla2">
+          <label class="campo" id="c-titulo"><span>Título</span><input name="titulo" maxlength="120" placeholder="Ej. Martes de corte + barba"></label>
+          <label class="campo" id="c-servicio_id"><span>Servicio</span>
+            <select name="servicio_id">
+              <option value="">General (solo informativa)</option>
+              {% for s in datos.servicios %}<option value="{{ s.id }}">{{ s.nombre }} · {{ s.precio_txt }}</option>{% endfor %}
+            </select></label>
+        </div>
+        <label class="campo"><span>Descripción <small>(opcional)</small></span><textarea name="descripcion" maxlength="300" rows="2" placeholder="Condiciones, días, lo que incluye…"></textarea></label>
+        <div class="rejilla3">
+          <div class="campo"><span>Tipo</span>
+            <div class="segmento" id="tipo"><button type="button" data-tipo="descuento" class="activo">% descuento</button><button type="button" data-tipo="precio">Precio especial</button></div></div>
+          <label class="campo" id="c-valor"><span id="valor-txt">Descuento (%)</span><input name="valor" type="number" min="1" step="any" inputmode="decimal"></label>
+          <div class="rejilla2">
+            <label class="campo"><span>Desde</span><input name="desde" type="date"></label>
+            <label class="campo" id="c-hasta"><span>Hasta</span><input name="hasta" type="date"></label>
+          </div>
+        </div>
+        <p class="previo" id="previo"></p>
+        <label class="check"><input type="checkbox" name="activa" checked> Activa</label>
+        <p class="error-txt" id="error-promo" hidden></p>
+        <div class="fila"><button type="submit" class="wb-btn wb-btn-primary">Guardar promoción</button><button type="button" class="wb-btn wb-btn-ghost" id="cancelar-promo">Cancelar</button></div>
+      </form>
+      <div class="promos" id="promos" style="margin-top:14px"></div>
+    </section>
+
+    <!-- 3. Flyer -->
+    <section class="sec" id="seccion-flyer">
+      <h2><b>3</b>Crea un flyer para redes</h2>
+      <p class="ayuda">Elige qué promocionar, una plantilla y el formato. Cambia los textos y el flyer se actualiza al instante; lo descargas o lo compartes directo. Lleva el QR para reservar.</p>
+      <div class="flyer">
+        <div>
+          <div class="paso"><strong>1. ¿Qué quieres promocionar?</strong>
+            <div class="segmento" id="que"><button type="button" data-que="menu" class="activo">Todos los servicios</button><button type="button" data-que="servicio">Un servicio</button><button type="button" data-que="promo">Una promoción</button></div>
+            <div class="opciones" id="opciones" hidden></div>
+          </div>
+          <div class="paso"><strong>2. Plantilla</strong><div class="plantillas" id="plantillas"></div></div>
+          <div class="paso"><strong>3. Formato y color</strong>
+            <div class="segmento" id="formato"><button type="button" data-formato="post" class="activo">Post (4:5)</button><button type="button" data-formato="historia">Historia (9:16)</button></div>
+            <div class="colores" id="colores"></div>
+          </div>
+          <div class="paso"><strong>4. Textos</strong>
+            <label class="campo"><span>Título</span><input id="f-titulo" maxlength="60"></label>
+            <label class="campo"><span>Mensaje</span><input id="f-mensaje" maxlength="90" placeholder="Opcional"></label>
+            <label class="campo"><span>Llamado a la acción</span><input id="f-cta" maxlength="24"></label>
+            <div class="fila"><label class="check" id="l-precio"><input type="checkbox" id="f-precio" checked> Mostrar precio</label><label class="check"><input type="checkbox" id="f-qr" checked> Mostrar QR para reservar</label></div>
+          </div>
+        </div>
+        <div class="vista">
+          <div class="vista-marco" id="marco"><canvas id="lienzo"></canvas></div>
+          <div class="fila"><button type="button" class="wb-btn wb-btn-primary" id="compartir">Compartir</button><button type="button" class="wb-btn wb-btn-ghost" id="descargar">Descargar</button></div>
+        </div>
+      </div>
+    </section>
+  </main>
+  <div class="aviso" id="aviso"></div>
+
+<script src="{{ url_for('static', filename='js/flyer.js') }}?v=1"></script>
+<script>
+(function () {
+  'use strict';
+  const D = {{ datos|json_seguro }};
+  const CSRF = {{ csrf_token()|json_seguro }};
+  const F = window.WabotFlyer;
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+  const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const ORIGEN = D.enlace.slice(0, D.enlace.length - D.slug.length - 1);
+  const aviso = (t) => { const a = $('#aviso'); a.textContent = t; a.classList.add('visible'); clearTimeout(aviso.t); aviso.t = setTimeout(() => a.classList.remove('visible'), 2800); };
+  const archivo = (t) => (t || 'flyer').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'flyer';
+  /** Precio en la moneda del negocio (igual que el servidor). */
+  const precio = (n) => {
+    n = Number(n) || 0;
+    const entero = D.moneda === 'COP' || n === Math.round(n);
+    const txt = entero ? Math.round(n).toLocaleString('en-US').replace(/,/g, '.') : n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return D.simbolo + txt;
+  };
+  const descargarBlob = (blob, nombre) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = nombre; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  };
+  const copiar = async (t) => {
+    try { await navigator.clipboard.writeText(t); return true; } catch (e) {
+      const i = $('#url'); i.select(); try { return document.execCommand('copy'); } catch (e2) { return false; }
+    }
+  };
+  async function api(url, cuerpo) {
+    try {
+      const r = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': CSRF }, body: JSON.stringify(cuerpo || {}) });
+      return await r.json().catch(() => ({ ok: false, error: 'Error del servidor' }));
+    } catch (e) { return { ok: false, error: 'Sin conexión' }; }
+  }
+
+  // ───────── 1. enlace y QR ─────────
+  const qrDe = (ruta) => `/negocio/marketing/qr.png?ruta=${encodeURIComponent(ruta)}`;
+  const ruta = () => $('#destino').value;
+  const urlActual = () => ORIGEN + ruta();
+  function pintarEnlace() {
+    $('#url').value = urlActual();
+    $('#abrir').href = urlActual();
+    $('#qr').src = qrDe(ruta());
+  }
+  $('#destino').addEventListener('change', pintarEnlace);
+  pintarEnlace();
+  $('#copiar').addEventListener('click', async () => { if (await copiar(urlActual())) { $('#copiar').textContent = '¡Copiado!'; setTimeout(() => { $('#copiar').textContent = 'Copiar'; }, 1800); } });
+  $('#whatsapp').addEventListener('click', () => window.open(`https://wa.me/?text=${encodeURIComponent(`Reserva tu cita en ${D.nombre} aquí 👉 ${urlActual()}`)}`, '_blank'));
+  $('#descargar-qr').addEventListener('click', async () => {
+    const blob = await (await fetch(qrDe(ruta()))).blob();
+    descargarBlob(blob, `qr-${archivo(D.nombre)}.png`);
+  });
+
+  // Cartel para imprimir (A5 vertical a 150 ppp): nombre, "Escanea y reserva", QR grande y el enlace.
+  $('#cartel').addEventListener('click', async () => {
+    await F.cargarFuentes();
+    const [qr, logo] = await Promise.all([F.cargarImagen(qrDe(ruta())), D.logo ? F.cargarImagen(D.logo) : Promise.resolve(null)]);
+    const W = 1240, H = 1748, c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const x = c.getContext('2d');
+    const acento = /^#[0-9a-f]{6}$/i.test(D.acento || '') ? D.acento : '#d4a857';
+    x.fillStyle = '#111014'; x.fillRect(0, 0, W, H);
+    x.fillStyle = acento; x.fillRect(0, 0, W, 18); x.fillRect(0, H - 18, W, 18);
+    x.textAlign = 'center'; x.textBaseline = 'top';
+    let y = 110;
+    if (logo) {
+      x.save(); x.beginPath(); x.arc(W / 2, y + 70, 70, 0, Math.PI * 2); x.clip();
+      const e = Math.max(140 / logo.width, 140 / logo.height);
+      x.drawImage(logo, W / 2 - logo.width * e / 2, y + 70 - logo.height * e / 2, logo.width * e, logo.height * e); x.restore();
+      y += 170;
+    }
+    x.fillStyle = '#fff'; x.font = '900 84px Archivo';
+    const nombre = D.nombre.toUpperCase();
+    let tam = 84; while (x.measureText(nombre).width > W - 160 && tam > 44) { tam -= 4; x.font = `900 ${tam}px Archivo`; }
+    x.fillText(nombre, W / 2, y); y += tam + 30;
+    x.fillStyle = acento; x.font = '800 54px Archivo'; x.fillText('Escanea y reserva tu cita', W / 2, y); y += 90;
+    const destino = $('#destino').selectedOptions[0];
+    if (destino && destino.value !== '/' + D.slug) { x.fillStyle = 'rgba(255,255,255,.75)'; x.font = '600 40px Archivo'; x.fillText(destino.textContent.trim(), W / 2, y); y += 70; }
+    const tq = 720;
+    x.fillStyle = '#fff'; x.beginPath(); x.roundRect ? x.roundRect(W / 2 - tq / 2 - 30, y, tq + 60, tq + 60, 40) : x.rect(W / 2 - tq / 2 - 30, y, tq + 60, tq + 60); x.fill();
+    if (qr) { x.imageSmoothingEnabled = false; x.drawImage(qr, W / 2 - tq / 2, y + 30, tq, tq); }
+    y += tq + 110;
+    x.fillStyle = 'rgba(255,255,255,.8)'; x.font = '500 40px Archivo';
+    x.fillText('Abre la cámara de tu celular y apunta al código', W / 2, y); y += 70;
+    x.fillStyle = '#fff'; x.font = '700 40px Archivo'; x.fillText(urlActual().replace(/^https?:\/\//, ''), W / 2, y);
+    c.toBlob((b) => { descargarBlob(b, `cartel-${archivo(D.nombre)}.png`); aviso('Cartel descargado: imprímelo en tamaño media carta o A5'); }, 'image/png');
+  });
+
+  // ───────── 2. promociones ─────────
+  const servicioPorId = (id) => D.servicios.find((s) => s.id === Number(id));
+  const hoy = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const precioPromo = (p, s) => {
+    if (!s) return p.tipo === 'precio' ? p.precio_especial : null;
+    if (p.tipo === 'precio') return p.precio_especial;
+    if (p.pct && s.precio) return Math.round(s.precio * (100 - p.pct)) / 100;
+    return null;
+  };
+  const estado = (p) => (!p.activa ? ['off', 'Pausada'] : p.vigente ? ['ok', 'Activa'] : (p.hasta && p.hasta < hoy ? ['warn', 'Vencida'] : ['warn', 'Programada']));
+  const fechaCorta = (f) => (f ? new Date(f + 'T12:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'short' }) : '');
+  function pintarPromos() {
+    const caja = $('#promos');
+    if (!D.promociones.length) { caja.innerHTML = '<p class="vacio">Aún no tienes promociones. Crea la primera: por ejemplo, «20 % en corte los martes».</p>'; pintarQue(); return; }
+    caja.innerHTML = D.promociones.map((p) => {
+      const s = servicioPorId(p.servicio_id);
+      const valor = precioPromo(p, s);
+      const [cls, txt] = estado(p);
+      const sello = p.tipo === 'precio' ? (valor ? precio(valor) : '★') : (p.pct ? `-${p.pct}%` : '★');
+      const vigencia = p.desde || p.hasta ? ` · ${p.desde ? 'desde ' + fechaCorta(p.desde) : ''}${p.desde && p.hasta ? ' ' : ''}${p.hasta ? 'hasta ' + fechaCorta(p.hasta) : ''}` : '';
+      return `<div class="promo ${p.activa ? '' : 'inactiva'}">
+        <div class="promo-sello">${esc(sello)}</div>
+        <div><strong>${esc(p.titulo)}<span class="chip ${cls}">${txt}</span></strong>
+          <small>${s ? esc(s.nombre) + (valor ? ` · <s>${esc(s.precio_txt)}</s> → <b>${esc(precio(valor))}</b>` : '') : 'General'}${esc(vigencia)}${p.del_negocio ? '' : ' · creada por un profesional'}</small></div>
+        <div class="promo-acciones">
+          <button type="button" class="wb-btn wb-btn-ghost boton-chico" data-flyer="${p.id}">Flyer</button>
+          <button type="button" class="wb-btn wb-btn-ghost boton-chico" data-editar="${p.id}">Editar</button>
+          <button type="button" class="wb-btn wb-btn-ghost boton-chico" data-estado="${p.activa ? 'pausar' : 'activar'}" data-id="${p.id}">${p.activa ? 'Pausar' : 'Activar'}</button>
+          <button type="button" class="wb-btn wb-btn-ghost boton-chico" data-estado="eliminar" data-id="${p.id}">Eliminar</button>
+        </div></div>`;
+    }).join('');
+    $$('[data-editar]', caja).forEach((b) => b.addEventListener('click', () => abrirForm(D.promociones.find((p) => p.id === Number(b.dataset.editar)))));
+    $$('[data-estado]', caja).forEach((b) => b.addEventListener('click', async () => {
+      if (b.dataset.estado === 'eliminar' && !confirm('¿Eliminar esta promoción?')) return;
+      const r = await api(`/negocio/marketing/promocion/${b.dataset.id}/estado`, { accion: b.dataset.estado });
+      if (!r.ok) return aviso(r.error || 'No se pudo cambiar');
+      D.promociones = r.promociones; pintarPromos();
+    }));
+    $$('[data-flyer]', caja).forEach((b) => b.addEventListener('click', () => {
+      F_.que = 'promo'; F_.elegido = Number(b.dataset.flyer); F_.textosAuto = true; pintarQue();
+      $('#seccion-flyer').scrollIntoView({ behavior: 'smooth' });
+    }));
+    pintarQue();
+  }
+
+  const form = $('#form-promo');
+  let tipo = 'descuento';
+  function ponerTipo(t) {
+    tipo = t;
+    $$('#tipo button').forEach((b) => b.classList.toggle('activo', b.dataset.tipo === t));
+    $('#valor-txt').textContent = t === 'precio' ? `Precio especial (${D.simbolo.trim()})` : 'Descuento (%)';
+    previo();
+  }
+  function previo() {
+    const s = servicioPorId(form.servicio_id.value);
+    const v = Number(form.valor.value);
+    const p = { tipo, pct: tipo === 'descuento' ? v : 0, precio_especial: tipo === 'precio' ? v : null };
+    const nuevo = v ? precioPromo(p, s) : null;
+    $('#previo').innerHTML = s && nuevo ? `Al reservar <b>${esc(s.nombre)}</b> se cobrará <b>${esc(precio(nuevo))}</b> en vez de ${esc(s.precio_txt)}.`
+      : (s ? '' : 'Sin servicio, la promoción solo se muestra en tu página (no cambia precios).');
+  }
+  function abrirForm(p) {
+    form.hidden = false;
+    form.id.value = p ? p.id : '';
+    form.titulo.value = p ? p.titulo : '';
+    form.descripcion.value = p ? p.descripcion : '';
+    form.servicio_id.value = p && p.servicio_id ? p.servicio_id : '';
+    ponerTipo(p && p.tipo === 'precio' ? 'precio' : 'descuento');
+    form.valor.value = p ? (p.tipo === 'precio' ? (p.precio_especial || '') : (p.pct || '')) : '';
+    form.desde.value = p ? p.desde : '';
+    form.hasta.value = p ? p.hasta : '';
+    form.activa.checked = p ? p.activa : true;
+    $('#error-promo').hidden = true;
+    $$('.campo.error', form).forEach((c) => c.classList.remove('error'));
+    previo();
+    form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    form.titulo.focus({ preventScroll: true });
+  }
+  $('#nueva-promo').addEventListener('click', () => abrirForm(null));
+  $('#cancelar-promo').addEventListener('click', () => { form.hidden = true; });
+  $$('#tipo button').forEach((b) => b.addEventListener('click', () => ponerTipo(b.dataset.tipo)));
+  form.addEventListener('input', previo);
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const r = await api('/negocio/marketing/promocion', {
+      id: form.id.value || null, titulo: form.titulo.value, descripcion: form.descripcion.value, servicio_id: form.servicio_id.value,
+      tipo, valor: form.valor.value, desde: form.desde.value, hasta: form.hasta.value, activa: form.activa.checked,
+    });
+    $$('.campo.error', form).forEach((c) => c.classList.remove('error'));
+    if (!r.ok) {
+      const err = $('#error-promo'); err.textContent = r.error || 'No se pudo guardar'; err.hidden = false;
+      const c = $('#c-' + r.campo); if (c) c.classList.add('error');
+      return;
+    }
+    D.promociones = r.promociones; form.hidden = true; pintarPromos(); aviso('Promoción guardada ✓');
+  });
+
+  // ───────── 3. flyer ─────────
+  const COLORES = ['#d4a857', '#b5533c', '#e4572e', '#2f6f4f', '#1f4e79', '#6b3fa0', '#c0306b', '#141312'];
+  const F_ = { que: 'menu', elegido: null, plantilla: 'editorial', formato: 'post', color: D.acento || '#d4a857', textosAuto: true };
+  const extras = [D.a_domicilio ? `🛵 A domicilio${D.zona ? ' · ' + D.zona : ''}` : (D.direccion ? `📍 ${D.direccion}` : null),
+    D.instagram ? `@${D.instagram.replace(/^@|https?:\/\/(www\.)?instagram\.com\//g, '').replace(/\/$/, '')}` : null].filter(Boolean).slice(0, 2);
+
+  function pintarQue() {
+    const vigentes = D.promociones.filter((p) => p.vigente);
+    $$('#que button').forEach((b) => {
+      b.classList.toggle('activo', b.dataset.que === F_.que);
+      b.disabled = b.dataset.que === 'promo' && !vigentes.length;
+    });
+    if (F_.que === 'promo' && !vigentes.length) F_.que = 'menu';
+    const caja = $('#opciones');
+    const lista = F_.que === 'servicio' ? D.servicios : F_.que === 'promo' ? vigentes : [];
+    caja.hidden = !lista.length;
+    if (lista.length && !lista.some((x) => x.id === F_.elegido)) { F_.elegido = lista[0].id; F_.textosAuto = true; }
+    caja.innerHTML = lista.map((x) => {
+      const s = F_.que === 'promo' ? servicioPorId(x.servicio_id) : x;
+      const foto = (F_.que === 'servicio' ? x.foto : x.foto || (s && s.foto)) || '';
+      const sub = F_.que === 'promo' ? (x.tipo === 'precio' ? precio(x.precio_especial) : `-${x.pct}%`) : x.precio_txt;
+      return `<button type="button" data-id="${x.id}" class="${x.id === F_.elegido ? 'activa' : ''}">${foto ? `<img src="${esc(foto)}" alt="">` : `<i>${esc((x.titulo || x.nombre).slice(0, 2).toUpperCase())}</i>`}<span><b>${esc(x.titulo || x.nombre)}</b><small>${esc(sub || '')}</small></span></button>`;
+    }).join('');
+    $$('button', caja).forEach((b) => b.addEventListener('click', () => { F_.elegido = Number(b.dataset.id); F_.textosAuto = true; pintarQue(); }));
+    $('#l-precio').style.display = F_.que === 'menu' ? 'none' : '';
+    if (F_.textosAuto) textosSugeridos();
+    redibujar();
+  }
+  $$('#que button').forEach((b) => b.addEventListener('click', () => { F_.que = b.dataset.que; F_.elegido = null; F_.textosAuto = true; pintarQue(); }));
+
+  function elegido() {
+    if (F_.que === 'servicio') return D.servicios.find((s) => s.id === F_.elegido) || null;
+    if (F_.que === 'promo') return D.promociones.find((p) => p.id === F_.elegido) || null;
+    return null;
+  }
+  function textosSugeridos() {
+    const e = elegido();
+    if (F_.que === 'menu') { $('#f-titulo').value = 'Nuestros servicios'; $('#f-mensaje').value = 'Reserva en línea en segundos, sin llamadas'; $('#f-cta').value = 'Reserva aquí'; }
+    else if (F_.que === 'servicio' && e) { $('#f-titulo').value = e.nombre; $('#f-mensaje').value = e.duracion_txt ? `Duración ${e.duracion_txt}` : ''; $('#f-cta').value = 'Reserva aquí'; }
+    else if (F_.que === 'promo' && e) {
+      $('#f-titulo').value = e.titulo;
+      $('#f-mensaje').value = e.descripcion || (e.hasta ? `Válido hasta el ${fechaCorta(e.hasta)}` : 'Por tiempo limitado');
+      $('#f-cta').value = '¡Reserva ya!';
+    }
+    F_.textosAuto = false;
+  }
+  ['#f-titulo', '#f-mensaje', '#f-cta', '#f-precio', '#f-qr'].forEach((s) => $(s).addEventListener('input', redibujar));
+  ['#f-precio', '#f-qr'].forEach((s) => $(s).addEventListener('change', redibujar));
+
+  function rutaFlyer() {
+    const e = elegido();
+    if (F_.que === 'servicio' && e) return `/${D.slug}?servicio=${e.id}`;
+    if (F_.que === 'promo' && e && e.servicio_id) return `/${D.slug}?servicio=${e.servicio_id}`;
+    return '/' + D.slug;
+  }
+  function datosFlyer() {
+    const e = elegido();
+    const fotosNegocio = [D.portada, ...D.fotos].filter(Boolean);
+    const base = { negocio: D.nombre, titulo: $('#f-titulo').value, mensaje: $('#f-mensaje').value, cta: $('#f-cta').value, nombreMenu: 'Servicios',
+      color: F_.color, mostrarQR: $('#f-qr').checked, qrUrl: qrDe(rutaFlyer()), extras, mostrarPrecio: F_.que !== 'menu' && $('#f-precio').checked };
+    if (F_.que === 'menu') {
+      return { ...base, tipo: 'menu', fotos: fotosNegocio.slice(0, 4), precio: null,
+        items: D.servicios.slice(0, 7).map((s) => ({ nombre: s.nombre, precio: s.precio ? s.precio_txt : undefined })) };
+    }
+    if (F_.que === 'servicio' && e) {
+      return { ...base, tipo: 'producto', fotos: e.foto ? [e.foto] : fotosNegocio.slice(0, 1), items: [], precio: e.precio ? e.precio_txt : null };
+    }
+    if (F_.que === 'promo' && e) {
+      const s = servicioPorId(e.servicio_id);
+      const v = precioPromo(e, s);
+      return { ...base, tipo: 'promo', fotos: e.foto ? [e.foto] : (s && s.foto ? [s.foto] : fotosNegocio.slice(0, 2)),
+        items: s ? [{ nombre: s.nombre }] : [], precio: v ? precio(v) : null,
+        precioAntes: s && s.precio && v ? s.precio_txt : null, ahorroPct: e.tipo === 'precio' ? (s && s.precio && v ? Math.round((1 - v / s.precio) * 100) : 0) : e.pct };
+    }
+    return null;
+  }
+
+  // plantillas (miniaturas) y colores
+  $('#plantillas').innerHTML = F.PLANTILLAS.map((p) => `<button type="button" data-plantilla="${p.id}" class="${p.id === F_.plantilla ? 'activa' : ''}" title="${esc(p.descripcion)}"><canvas></canvas>${esc(p.nombre)}</button>`).join('');
+  $$('#plantillas button').forEach((b) => b.addEventListener('click', () => { F_.plantilla = b.dataset.plantilla; $$('#plantillas button').forEach((x) => x.classList.toggle('activa', x === b)); redibujar(); }));
+  $$('#formato button').forEach((b) => b.addEventListener('click', () => {
+    F_.formato = b.dataset.formato; $$('#formato button').forEach((x) => x.classList.toggle('activo', x === b));
+    $('#plantillas').classList.toggle('historia', F_.formato === 'historia'); redibujar();
+  }));
+  const colores = [F_.color, ...COLORES.filter((c) => c.toLowerCase() !== F_.color.toLowerCase())];
+  $('#colores').innerHTML = colores.map((c) => `<button type="button" style="background:${c}" data-color="${c}" class="${c === F_.color ? 'activo' : ''}" aria-label="Color ${c}"></button>`).join('');
+  $$('#colores button').forEach((b) => b.addEventListener('click', () => { F_.color = b.dataset.color; $$('#colores button').forEach((x) => x.classList.toggle('activo', x === b)); redibujar(); }));
+
+  let tDibujo = null, tMinis = null;
+  function redibujar() {
+    clearTimeout(tDibujo);
+    tDibujo = setTimeout(async () => {
+      const datos = datosFlyer();
+      if (!datos) return;
+      $('#marco').classList.add('dibujando');
+      try { await F.dibujarFlyer($('#lienzo'), { plantilla: F_.plantilla, formato: F_.formato, datos }); } catch (e) { console.error(e); }
+      $('#marco').classList.remove('dibujando');
+    }, 120);
+    clearTimeout(tMinis);
+    tMinis = setTimeout(() => {
+      const datos = datosFlyer();
+      if (!datos) return;
+      $$('#plantillas button').forEach((b) => F.dibujarFlyer($('canvas', b), { plantilla: b.dataset.plantilla, formato: F_.formato, datos }).catch(() => {}));
+    }, 400);
+  }
+
+  const imagen = () => new Promise((res, rej) => { try { $('#lienzo').toBlob((b) => (b ? res(b) : rej(new Error('vacío'))), 'image/png'); } catch (e) { rej(e); } });
+  $('#descargar').addEventListener('click', async () => {
+    try { descargarBlob(await imagen(), `${archivo($('#f-titulo').value || D.nombre)}-${F_.formato}.png`); aviso('Flyer descargado ✓'); }
+    catch (e) { aviso('No se pudo generar la imagen. Si alguna foto es de otra página, súbela de nuevo.'); }
+  });
+  $('#compartir').addEventListener('click', async () => {
+    try {
+      const blob = await imagen();
+      const nombre = `${archivo($('#f-titulo').value || D.nombre)}.png`;
+      const file = new File([blob], nombre, { type: 'image/png' });
+      const texto = `${$('#f-titulo').value}${$('#f-mensaje').value ? ' · ' + $('#f-mensaje').value : ''}\nReserva aquí: ${ORIGEN + rutaFlyer()}`;
+      if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: $('#f-titulo').value, text: texto });
+      else { descargarBlob(blob, nombre); window.open(`https://wa.me/?text=${encodeURIComponent(texto)}`, '_blank'); aviso('Flyer descargado: adjúntalo en el chat que se abrió'); }
+    } catch (e) { if (e && e.name !== 'AbortError') aviso('No se pudo compartir el flyer'); }
+  });
+
+  pintarPromos();
+})();
+</script>
+</body>
+</html>

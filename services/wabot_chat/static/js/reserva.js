@@ -162,7 +162,7 @@
     cuerpo.innerHTML = `<ul class="opciones">${SERVICIOS.map((s) => `
       <li><button type="button" class="opcion ${E.servicio && E.servicio.id === s.id ? 'elegida' : ''}" data-id="${s.id}">
         <span class="opcion-texto"><strong>${esc(s.nombre)}</strong><span>${ic('clock')}${esc(s.duracion_txt)}${s.descripcion ? ' · ' + esc(s.descripcion) : ''}</span></span>
-        <span class="opcion-precio">${esc(s.precio_txt)}</span>
+        <span class="opcion-precio">${s.antes_txt ? `<s>${esc(s.antes_txt)}</s>` : ''}${esc(s.precio_txt)}</span>
       </button></li>`).join('')}</ul>`;
     $$('.opcion', cuerpo).forEach((b) => b.addEventListener('click', () => {
       const s = SERVICIOS.find((x) => x.id === Number(b.dataset.id));
@@ -407,7 +407,8 @@
       <div class="resumen">
         <div class="resumen-fila">${p ? avatar(p, 'avatar-sm') : `<span class="avatar avatar-sm avatar-cualquiera">${ic('sparkle')}</span>`}
           <div><strong>${esc(E.servicio.nombre)}</strong><span>${p ? esc(T('con_x', { nombre: p.nombre })) : esc(T('con_primer', { pro: N.pro }))}</span></div>
-          <span class="resumen-precio">${esc(E.servicio.precio_txt)}</span></div>
+          <span class="resumen-precio">${E.servicio.antes_txt ? `<s>${esc(E.servicio.antes_txt)}</s>` : ''}${esc(E.servicio.precio_txt)}</span></div>
+        ${E.servicio.promo ? `<div class="resumen-fila resumen-cuando">${ic('tag')}<div><strong>${esc(E.servicio.promo.titulo)}</strong><span>${esc(T('promocion'))}</span></div></div>` : ''}
         <div class="resumen-fila resumen-cuando">${ic('calendar')}<div><strong>${esc(E.horaTxt)}</strong><span>${esc(E.servicio.duracion_txt)}${lugar && !aCasa ? ' · ' + esc(lugar) : ''}</span></div></div>
         ${aCasa ? `<div class="resumen-fila resumen-cuando">${ic('home')}<div><strong>${esc(T('a_domicilio'))}</strong><span>${esc(lugar)}</span></div>${recargo ? `<span class="resumen-precio">+${esc(recargo)}</span>` : ''}</div>` : ''}
       </div>
@@ -493,7 +494,7 @@
         <p>${esc(T('cita_reservada'))}</p>
       </div>
       <div class="boleto">
-        <div class="boleto-fila">${avatar(p, 'avatar-sm')}<div><strong>${esc(c.servicio)}</strong><span>${esc(T('con_x', { nombre: c.profesional }))}</span></div><span class="resumen-precio">${esc(c.precio_txt)}</span></div>
+        <div class="boleto-fila">${avatar(p, 'avatar-sm')}<div><strong>${esc(c.servicio)}</strong><span>${esc(T('con_x', { nombre: c.profesional }))}</span></div><span class="resumen-precio">${c.antes_txt ? `<s>${esc(c.antes_txt)}</s>` : ''}${esc(c.precio_txt)}</span></div>
         <div class="boleto-corte"></div>
         <div class="boleto-datos">
           <div><span>${esc(T('dia'))}</span><strong>${esc(mayus(c.fecha_txt))}</strong></div>

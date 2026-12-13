@@ -668,22 +668,24 @@ def opiniones_de(negocio_id=None, profesional_id=None, limite=6):
         conn.close()
 
 
-def promociones_activas(negocio_id):
-    """Promociones de descuento vigentes (los concursos de fotos ya no se muestran al cliente)."""
-    conn = _conn()
+def promociones_activas(negocio_id, servicios=None):
+    """Promociones vigentes para el perfil (ver marketing.py; los concursos de fotos ya no se muestran al cliente)."""
+    import marketing
     try:
-        cur = conn.cursor(cursor_factory=RealDictCursor)
-        hoy = localizacion.ahora_en(negocio_id).date()
-        cur.execute('''SELECT titulo, descripcion, descuento_porcentaje, imagen_url FROM promociones
-                       WHERE negocio_id = %s AND activo AND COALESCE(tipo_promocion, '') <> 'concurso_fotos'
-                         AND (fecha_inicio IS NULL OR fecha_inicio <= %s) AND (fecha_fin IS NULL OR fecha_fin >= %s)
-                       ORDER BY id DESC LIMIT 3''', (negocio_id, hoy, hoy))
-        return [dict(f) for f in cur.fetchall()]
-    except Exception:
-        conn.rollback()
+        return marketing.promociones_publicas(negocio_id, servicios)
+    except Exception as e:
+        print(f'⚠️ No se pudieron leer las promociones: {e}')
         return []
-    finally:
-        conn.close()
+
+
+def _con_promos(negocio_id, servicios):
+    """Precio de promoción en cada servicio que tenga una vigente."""
+    import marketing
+    try:
+        return marketing.aplicar_a_servicios(negocio_id, servicios)
+    except Exception as e:
+        print(f'⚠️ No se pudieron aplicar las promociones: {e}')
+        return servicios
 
 
 # =============================================================================
@@ -854,7 +856,8 @@ def _datos_reserva(negocio, servicios, profesionales):
                     'pro': negocio['vocab']['pro'], 'pros': negocio['vocab']['pros'],
                     'tel_ejemplo': negocio['pais']['ejemplo'], 'tel_digitos': negocio['pais']['digitos'],
                     'tel_prefijo': negocio['pais'].get('prefijo') or ''},
-        'servicios': [{k: s[k] for k in ('id', 'nombre', 'duracion', 'duracion_txt', 'precio_txt', 'descripcion')}
+        'servicios': [{**{k: s[k] for k in ('id', 'nombre', 'duracion', 'duracion_txt', 'precio_txt', 'descripcion')},
+                       **({'antes_txt': s['antes_txt'], 'promo': s['promo']} if s.get('promo') else {})}
                       for s in servicios],
         'profesionales': [{k: p[k] for k in ('id', 'nombre', 'primer_nombre', 'especialidad', 'foto', 'iniciales',
                                              'calificacion', 'servicios')} for p in profesionales],
@@ -877,7 +880,7 @@ def perfil_negocio(slug):
         # Los negocios de alquiler conservan su propio flujo (solicitud por días)
         return redirect(f"/cliente/{negocio['id']}?v=chat")
 
-    servicios = servicios_de(negocio['id'])
+    servicios = _con_promos(negocio['id'], servicios_de(negocio['id']))
     profesionales = profesionales_de(negocio['id'])
     semana, estado = horario_semana(negocio['id'])
     fotos, trabajos = galeria_de(negocio['id'])
@@ -887,7 +890,7 @@ def perfil_negocio(slug):
         'publico/negocio.html',
         servicios=servicios, profesionales=profesionales, semana=semana, estado=estado,
         fotos=fotos, trabajos=trabajos, opiniones=opiniones_de(negocio_id=negocio['id']),
-        promociones=promociones_activas(negocio['id']),
+        promociones=promociones_activas(negocio['id'], servicios),
         datos=_datos_reserva(negocio, servicios, profesionales),
         preseleccion={'servicio': request.args.get('servicio', type=int), 'profesional': request.args.get('con', type=int)},
         **_contexto_negocio(negocio))
@@ -907,7 +910,7 @@ def perfil_profesional(slug, pro_slug):
     pro = next((p for p in profesionales if p['slug'] == pro_slug or str(p['id']) == pro_slug), None)
     if not pro:
         abort(404)
-    servicios = servicios_de(negocio['id'])
+    servicios = _con_promos(negocio['id'], servicios_de(negocio['id']))
     suyos = [s for s in servicios if hace_servicio(pro, s['id'])]
     fotos, _ = galeria_de(negocio['id'], limite=1)
     if not negocio['portada'] and fotos:
@@ -1126,6 +1129,16 @@ def api_reservar(negocio_id):
     servicio = next((s for s in servicios_de(negocio_id) if s['id'] == servicio_id), None)
     if not servicio or not hora:
         return jsonify({'ok': False, 'error': i18n.t('err_datos')}), 400
+    promo = None
+    try:
+        import marketing
+        m = marketing.mejor_promo(marketing.promociones_de(negocio_id, solo_vigentes=True), servicio, fecha)
+        if m:
+            promo = {'id': m[0]['id'], 'titulo': m[0]['titulo'], 'precio': m[1]}
+            servicio = dict(servicio, precio=m[1], antes_txt=servicio['precio_txt'],
+                            precio_txt=formatear_precio(m[1], _moneda_negocio(negocio_id)))
+    except Exception as e:
+        print(f'⚠️ No se pudo aplicar la promoción: {e}')
     try:
         fecha_dt = datetime.strptime(fecha, '%Y-%m-%d').date()
     except ValueError:
@@ -1164,6 +1177,8 @@ def api_reservar(negocio_id):
                     (direccion or None, i18n.actual(), modalidad if negocio['a_domicilio'] else None,
                      lugar['lat'] if lugar else None, lugar['lng'] if lugar else None,
                      recargo or None, distancia, cita_id))
+        if promo:
+            cur.execute('UPDATE citas SET promocion_id = %s, precio_promo = %s WHERE id = %s', (promo['id'], promo['precio'], cita_id))
         conn.commit()
     except Exception as e:
         conn.rollback()
@@ -1177,6 +1192,8 @@ def api_reservar(negocio_id):
     moneda = _moneda_negocio(negocio_id)
     recargo_txt = formatear_precio(recargo, moneda) if recargo else ''
     donde = f" · 📍 {direccion}" if direccion else ''
+    if promo:
+        donde = f" · 🏷️ {promo['titulo']} ({servicio['precio_txt']})" + donde
     if recargo:
         donde += f" · domicilio +{formatear_precio(recargo, moneda)}" + (f" ({distancia:g} km)" if distancia is not None else '')
     _avisar_profesional(elegido['id'], 'Nueva cita',
@@ -1196,6 +1213,7 @@ def api_reservar(negocio_id):
         'cita': {
             'id': cita_id, 'fecha': fecha, 'hora': hora, 'fecha_txt': fecha_txt, 'hora_txt': hora_12(hora),
             'servicio': servicio['nombre'], 'precio_txt': servicio['precio_txt'], 'duracion': servicio['duracion'],
+            'antes_txt': servicio.get('antes_txt', ''), 'promo': _tr(negocio_id, promo['titulo']) if promo else '',
             'duracion_txt': servicio['duracion_txt'], 'direccion': direccion, 'modalidad': modalidad,
             'recargo_txt': recargo_txt, 'distancia_km': distancia,
             'total_txt': formatear_precio(servicio['precio'] + recargo, moneda) if recargo and servicio['precio'] > 0 else '',
