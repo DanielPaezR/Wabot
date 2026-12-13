@@ -367,7 +367,7 @@
             <div class="enlace-info">
                 <span class="enlace-sobre">Tu enlace de reservas</span>
                 <a class="enlace-url" href="{{ enlace.ruta }}" target="_blank" rel="noopener">{{ enlace.url.split('//')[-1] }}</a>
-                <p>Compártelo en Instagram, WhatsApp o imprime el QR: tus clientes eligen servicio, barbero, día y hora en segundos.</p>
+                <p>Compártelo en Instagram, WhatsApp o imprime el QR: tus clientes eligen servicio, profesional, día y hora en segundos.</p>
                 <div class="enlace-acciones">
                     <button type="button" class="enlace-btn principal" onclick="navigator.clipboard.writeText('{{ enlace.url }}').then(()=>{this.textContent='¡Copiado!';setTimeout(()=>this.textContent='Copiar enlace',1800)})">Copiar enlace</button>
                     <a class="enlace-btn" href="https://wa.me/?text={{ ('Reserva tu cita aquí: ' ~ enlace.url)|urlencode }}" target="_blank" rel="noopener">Enviar por WhatsApp</a>
