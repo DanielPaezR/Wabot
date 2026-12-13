@@ -41,7 +41,7 @@
             <summary class="estado {% if estado.abierto %}abierto{% endif %}"><i></i>{{ estado.texto }}{{ ic('down', 'flecha') }}</summary>
             <ul class="horario-pop">
               {% for d in semana %}
-              <li class="{% if d.hoy %}hoy{% endif %} {% if not d.abierto %}cerrado{% endif %}"><span>{{ d.dia }}</span><span>{{ d.texto }}</span></li>
+              <li class="{% if d.hoy %}hoy{% endif %} {% if not d.abierto %}cerrado{% endif %}"><span>{{ d.dia }}</span><span>{% for tramo in d.texto.split(', ') %}<b>{% for h in tramo.split(' – ') %}<i>{% if not loop.first %}– {% endif %}{{ h }}</i>{% if not loop.last %} {% endif %}{% endfor %}</b>{% endfor %}</span></li>
               {% endfor %}
             </ul>
           </details>
@@ -49,7 +49,9 @@
             <span class="rating">{{ ic('star', 'llena') }}{{ '%.1f'|format(negocio.calificacion) }} <em>({{ negocio.total_opiniones }})</em></span>
           {% endif %}
         </div>
-        {% if negocio.a_domicilio %}
+        {% if negocio.modalidad == 'ambos' %}
+          <p class="direccion">{{ ic('home') }}<span><strong>{{ t('local_y_domicilio') }}</strong>{% if negocio.direccion %} · {{ negocio.direccion }}{% elif negocio.zona %} · {{ negocio.zona }}{% endif %}</span></p>
+        {% elif negocio.a_domicilio %}
           <p class="direccion">{{ ic('home') }}<span><strong>{{ t('a_domicilio') }}</strong> · {{ negocio.zona }}</span></p>
         {% elif negocio.direccion %}
           <p class="direccion">{{ ic('pin') }}<span>{{ negocio.direccion }}</span></p>
@@ -68,7 +70,7 @@
         <button class="boton boton-primario boton-grande" type="button" data-reservar>{{ ic('calendar') }}{{ t('reservar_cita') }}</button>
         <div class="acciones-secundarias">
           {% if negocio.whatsapp %}<a class="boton boton-suave" href="https://wa.me/{{ negocio.whatsapp }}" target="_blank" rel="noopener">{{ ic('whatsapp') }}<span>{{ t('whatsapp') }}</span></a>{% endif %}
-          {% if not negocio.a_domicilio and (negocio.direccion or negocio.latitud) %}
+          {% if negocio.atiende_local and (negocio.direccion or negocio.latitud) %}
             <a class="boton boton-suave" target="_blank" rel="noopener"
                href="https://www.google.com/maps/search/?api=1&query={% if negocio.latitud and negocio.longitud %}{{ negocio.latitud }},{{ negocio.longitud }}{% else %}{{ (negocio.direccion ~ ' ' ~ negocio.nombre)|urlencode }}{% endif %}">{{ ic('route') }}<span>{{ t('como_llegar') }}</span></a>
           {% endif %}
@@ -80,11 +82,14 @@
     <section class="cita-proxima oculto" id="cita-proxima" aria-live="polite"></section>
 
     {% for promo in promociones %}
-    <section class="promo">
-      {{ ic('tag') }}
-      <div><strong>{{ promo.titulo }}</strong>{% if promo.descripcion %}<p>{{ promo.descripcion }}</p>{% endif %}</div>
-      {% if promo.descuento_porcentaje %}<span class="promo-pct">-{{ promo.descuento_porcentaje }}%</span>{% endif %}
-    </section>
+    <{{ 'button type="button" data-reservar data-servicio="%s"'|format(promo.servicio_id)|safe if promo.servicio_id else 'section' }} class="promo{% if promo.servicio_id %} promo-accion{% endif %}">
+      {% if promo.foto %}<img class="promo-foto" src="{{ promo.foto }}" alt="" loading="lazy">{% else %}{{ ic('tag') }}{% endif %}
+      <span class="promo-texto"><strong>{{ promo.titulo }}</strong>
+        {% if promo.descripcion %}<span>{{ promo.descripcion }}</span>{% endif %}
+        {% if promo.precio_txt or promo.hasta_txt %}<span class="promo-meta">{% if promo.precio_txt %}<b>{{ promo.precio_txt }}</b>{% if promo.antes_txt %} <s>{{ promo.antes_txt }}</s>{% endif %}{% endif %}{% if promo.hasta_txt %}{% if promo.precio_txt %} · {% endif %}{{ t('promo_hasta', fecha=promo.hasta_txt) }}{% endif %}</span>{% endif %}
+      </span>
+      {% if promo.pct %}<span class="promo-pct">-{{ promo.pct }}%</span>{% endif %}
+    </{{ 'button' if promo.servicio_id else 'section' }}>
     {% endfor %}
   </aside>
 
@@ -109,7 +114,7 @@
               <span class="servicio-meta">{{ ic('clock') }}{{ s.duracion_txt }}</span>
               {% if s.descripcion %}<span class="servicio-detalle">{{ s.descripcion }}</span>{% endif %}
             </span>
-            <span class="servicio-precio">{{ s.precio_txt }}</span>
+            <span class="servicio-precio">{% if s.promo %}<s>{{ s.antes_txt }}</s>{% endif %}{{ s.precio_txt }}{% if s.promo %}<em class="etiqueta-promo">-{{ s.promo.pct }}%</em>{% endif %}</span>
             <span class="servicio-mas" aria-hidden="true">+</span>
           </button>
           {% if s.descripcion %}<button type="button" class="servicio-info" aria-label="{{ t('info') }}" data-detalle>{{ ic('info') }}</button>{% endif %}
@@ -153,7 +158,7 @@
           <h3>{{ ic('clock') }}{{ t('horario') }}</h3>
           <ul class="horario">
             {% for d in semana %}
-            <li class="{% if d.hoy %}hoy{% endif %} {% if not d.abierto %}cerrado{% endif %}"><span>{{ d.dia }}{% if d.hoy %} <em>{{ t('hoy') }}</em>{% endif %}</span><span>{{ d.texto }}</span></li>
+            <li class="{% if d.hoy %}hoy{% endif %} {% if not d.abierto %}cerrado{% endif %}"><span>{{ d.dia }}{% if d.hoy %} <em>{{ t('hoy') }}</em>{% endif %}</span><span>{% for tramo in d.texto.split(', ') %}<b>{% for h in tramo.split(' – ') %}<i>{% if not loop.first %}– {% endif %}{{ h }}</i>{% if not loop.last %} {% endif %}{% endfor %}</b>{% endfor %}</span></li>
             {% endfor %}
           </ul>
         </div>

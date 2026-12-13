@@ -12,6 +12,7 @@ from flask import Blueprint, abort, jsonify, render_template, request, session
 from psycopg2.extras import RealDictCursor
 
 import database as db
+import domicilio
 import i18n
 import localizacion
 import publico
@@ -62,6 +63,7 @@ def datos_editor(negocio_id):
     if not n:
         abort(404)
     config = _config(n.get('configuracion'))
+    dom = domicilio.config_domicilio(config)
     pais = localizacion.configuracion_pais(negocio_id)
     acento, _ = publico.acento_de(config)
     politicas = config.get('politicas') if isinstance(config.get('politicas'), dict) else {}
@@ -78,6 +80,14 @@ def datos_editor(negocio_id):
         esp = (p.get('especialidad') or '').strip()
         if esp and esp.lower() not in ('general', 'sin especialidad', 'especialista'):
             externos.append({'texto': esp, 'donde': f"Especialidad de {p['nombre']}"})
+    try:
+        import marketing
+        for pr in marketing.promociones_de(negocio_id, solo_vigentes=True):
+            externos.append({'texto': pr['titulo'].strip(), 'donde': 'Promoción'})
+            if pr['descripcion'].strip():
+                externos.append({'texto': pr['descripcion'].strip(), 'donde': f"Descripción de {pr['titulo']}"})
+    except Exception as e:
+        print(f'⚠️ No se pudieron leer las promociones para traducir: {e}')
     vistos, unicos = set(), []
     for e in externos:
         if e['texto'] and e['texto'] not in vistos:
@@ -93,7 +103,13 @@ def datos_editor(negocio_id):
         'descripcion': (n.get('descripcion') or config.get('descripcion') or '').strip(),
         'color_acento': acento,
         'whatsapp': ('+' + whatsapp) if whatsapp else '',
-        'a_domicilio': bool(config.get('a_domicilio')),
+        'a_domicilio': dom['activo'],
+        'modalidad': 'ambos' if dom['activo'] and dom['local'] else ('domicilio' if dom['activo'] else 'local'),
+        'dom': {'base': dom['base'] or {'direccion': '', 'lat': None, 'lng': None},
+                'tarifas': dom['tarifas'] or [{'hasta_km': 3, 'recargo': 0}],
+                'max_km': dom['max_km'], 'margen': dom['margen']},
+        'google': domicilio.hay_google(),
+        'moneda': publico._moneda_negocio(negocio_id),
         'zona': config.get('zona') or '',
         'direccion': n.get('direccion') or '',
         'redes': {k: (n.get(k) or '') for k in REDES},
@@ -141,11 +157,45 @@ def guardar():
         return jsonify({'ok': False, 'campo': 'color_acento', 'error': 'Color inválido.'}), 400
     idiomas = [i for i in (i18n.normalizar(x) for x in (d.get('idiomas') or [])) if i]
     idiomas = list(dict.fromkeys(idiomas)) or ['es']
-    a_domicilio = bool(d.get('a_domicilio'))
+    modalidad = d.get('modalidad') if d.get('modalidad') in ('local', 'domicilio', 'ambos') else (
+        'domicilio' if d.get('a_domicilio') else 'local')
+    a_domicilio = modalidad in ('domicilio', 'ambos')
     zona = _texto(d.get('zona'), 80)
     direccion = _texto(d.get('direccion'), 200)
     if a_domicilio and not zona:
         return jsonify({'ok': False, 'campo': 'zona', 'error': 'Escribe la zona donde atiendes (ej. Aruba, Medellín).'}), 400
+    if modalidad == 'ambos' and not direccion:
+        return jsonify({'ok': False, 'campo': 'direccion', 'error': 'Escribe la dirección del local.'}), 400
+    dom_nuevo = None
+    if a_domicilio:
+        dom_in = d.get('domicilio') if isinstance(d.get('domicilio'), dict) else {}
+        tarifas = []
+        for t in dom_in.get('tarifas') or []:
+            hasta, recargo = domicilio._numero((t or {}).get('hasta_km')), domicilio._numero((t or {}).get('recargo'), 0)
+            if hasta is None and not recargo:
+                continue
+            if not hasta or hasta <= 0 or hasta > 200 or recargo is None or recargo < 0:
+                return jsonify({'ok': False, 'campo': 'tarifas', 'error': 'Revisa los rangos de recargo: kilómetros mayores que 0 y valores positivos.'}), 400
+            tarifas.append({'hasta_km': round(hasta, 1), 'recargo': round(recargo, 2)})
+        tarifas.sort(key=lambda t: t['hasta_km'])
+        if len({t['hasta_km'] for t in tarifas}) != len(tarifas):
+            return jsonify({'ok': False, 'campo': 'tarifas', 'error': 'Hay dos rangos con los mismos kilómetros.'}), 400
+        max_km = domicilio._numero(dom_in.get('max_km'))
+        margen = domicilio._numero(dom_in.get('margen_min'), domicilio.MARGEN_DEFECTO)
+        base_in = dom_in.get('base') if isinstance(dom_in.get('base'), dict) else {}
+        base_dir = _texto(base_in.get('direccion'), 200)
+        base_lat, base_lng = domicilio._numero(base_in.get('lat')), domicilio._numero(base_in.get('lng'))
+        if base_dir and (base_lat is None or base_lng is None) and domicilio.hay_google():
+            ubicada = domicilio.buscar_direccion(base_dir, region=_region(negocio_id))
+            if not ubicada:
+                return jsonify({'ok': False, 'campo': 'base_direccion', 'error': 'No encontramos la dirección de salida en el mapa. Revísala o agrega la ciudad.'}), 400
+            base_lat, base_lng = ubicada['lat'], ubicada['lng']
+        dom_nuevo = {
+            'base': {'direccion': base_dir, 'lat': base_lat, 'lng': base_lng} if base_dir and base_lat is not None else {},
+            'tarifas': tarifas,
+            'max_km': round(max_km, 1) if max_km and max_km > 0 else None,
+            'margen_min': int(max(0, min(margen or 0, 120))),
+        }
     redes = {}
     for k in REDES:
         valor = _texto(d.get(k), 200)
@@ -180,9 +230,12 @@ def guardar():
         config = _config(fila['configuracion'] if fila else '{}')
         config.update({
             'tipo_texto': _texto(d.get('tipo_texto'), 60), 'idiomas': idiomas, 'a_domicilio': a_domicilio, 'zona': zona,
+            'atiende_local': modalidad in ('local', 'ambos'),
             'politicas': {k: v for k, v in politicas.items() if v}, 'saludo_asistente': _texto(d.get('saludo_asistente'), 400),
             'traducciones': traducciones,
         })
+        if dom_nuevo is not None:
+            config['domicilio'] = dom_nuevo
         if politicas.get('cancelacion'):
             config['politica_cancelacion'] = politicas['cancelacion']      # el panel antiguo y el chat la leen así
         if color and color != publico.ACENTO_DEFECTO:
@@ -202,4 +255,49 @@ def guardar():
     finally:
         conn.close()
     session['negocio_nombre'] = nombre
-    return jsonify({'ok': True})
+    if modalidad != 'domicilio' and direccion and domicilio.hay_google():
+        _ubicar_local(negocio_id, direccion)
+    return jsonify({'ok': True, 'base': (dom_nuevo or {}).get('base') or None})
+
+
+def _region(negocio_id):
+    return (localizacion.configuracion_pais(negocio_id).get('codigo') or 'CO').lower()
+
+
+def _ubicar_local(negocio_id, direccion):
+    """Coordenadas del local (para calcular trayectos entre el local y los domicilios). Solo si la dirección cambió."""
+    conn = db.get_db_connection()
+    try:
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        cur.execute('SELECT configuracion FROM negocios WHERE id = %s', (negocio_id,))
+        config = _config((cur.fetchone() or {}).get('configuracion'))
+        if config.get('direccion_ubicada') == direccion:
+            return
+        lugar = domicilio.buscar_direccion(direccion, region=_region(negocio_id))
+        if not lugar:
+            return
+        config['direccion_ubicada'] = direccion
+        cur.execute('UPDATE negocios SET latitud = %s, longitud = %s, configuracion = %s WHERE id = %s',
+                    (lugar['lat'], lugar['lng'], json.dumps(config, ensure_ascii=False), negocio_id))
+        conn.commit()
+    except Exception as e:
+        conn.rollback()
+        print(f'⚠️ No se pudo ubicar el local {negocio_id}: {e}')
+    finally:
+        conn.close()
+
+
+@bp.route('/negocio/perfil/ubicar', methods=['POST'])
+def ubicar():
+    """Busca en Google Maps la dirección de salida que escribe el dueño, para confirmarla antes de guardar."""
+    negocio_id = _negocio_del_panel()
+    token = request.headers.get('X-CSRF-Token', '')
+    if not token or not secrets.compare_digest(session.get('csrf_token', ''), token):
+        return jsonify({'ok': False, 'error': 'Error de seguridad. Recarga la página.'}), 400
+    if not domicilio.hay_google():
+        return jsonify({'ok': False, 'error': 'Google Maps no está configurado todavía.'}), 400
+    texto = _texto((request.get_json(silent=True) or {}).get('texto'), 200)
+    lugar = domicilio.buscar_direccion(texto, region=_region(negocio_id))
+    if not lugar:
+        return jsonify({'ok': False, 'error': 'No encontramos esa dirección. Agrega el barrio y la ciudad.'}), 404
+    return jsonify({'ok': True, **lugar})

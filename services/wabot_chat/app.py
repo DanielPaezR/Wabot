@@ -110,6 +110,12 @@ app.register_blueprint(importar_negocio.bp)
 # Editor del perfil público del dueño (guardar: /negocio/perfil/guardar)
 import editor_perfil
 app.register_blueprint(editor_perfil.bp)
+import marketing
+app.register_blueprint(marketing.bp)
+try:
+    marketing.asegurar_tabla()       # promociones del negocio y columnas de promoción en citas
+except Exception as _e:
+    print(f'⚠️ No se pudo preparar la tabla de promociones: {_e}')
 
 @app.after_request
 def add_security_headers(response):

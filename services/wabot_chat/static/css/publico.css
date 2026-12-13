@@ -154,6 +154,17 @@ h1 { font-family: var(--display); font-weight: 600; font-size: clamp(28px, 7.5vw
 .promo div { flex: 1; }
 .promo p { color: var(--texto-2); font-size: 13px; }
 .promo-pct { font-family: var(--display); font-size: 22px; font-weight: 600; color: var(--acento); }
+.promo { width: 100%; text-align: left; color: inherit; font: inherit; }
+.promo-accion { cursor: pointer; transition: border-color .2s, transform .2s; }
+.promo-accion:hover { border-color: var(--acento); transform: translateY(-1px); }
+.promo-foto { width: 52px; height: 52px; border-radius: 12px; object-fit: cover; flex: none; }
+.promo-texto { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.promo-texto > span { color: var(--texto-2); font-size: 13px; }
+.promo-meta { font-size: 12.5px !important; color: var(--texto-3) !important; }
+.promo-meta b { color: var(--acento); font-size: 14px; }
+.promo-meta s, .servicio-precio s, .opcion-precio s, .resumen-precio s { color: var(--texto-3); font-weight: 500; margin-right: 6px; font-size: .85em; }
+.servicio-precio { display: inline-flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.etiqueta-promo { font-style: normal; font-size: 11px; font-weight: 700; margin-left: 6px; padding: 2px 6px; border-radius: 999px; background: var(--acento); color: var(--acento-tinta, #111); }
 
 /* ───────── secciones ───────── */
 .seccion { margin-top: 34px; }
@@ -548,15 +559,24 @@ h2 { font-family: var(--display); font-weight: 600; font-size: 23px; letter-spac
 .rejilla-equipo .tarjeta-pro { flex: none; }
 
 /* info */
-.info-rejilla { display: grid; gap: 12px; }
+.info-rejilla { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+.info-rejilla > * { min-width: 0; }   /* el carrusel de opiniones no debe ensanchar la página */
 .info-bloque { padding: 16px 18px; border-radius: var(--r-lg); background: var(--sup); border: 1px solid var(--linea); }
 .info-bloque h3 { display: flex; align-items: center; gap: 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .1em; color: var(--texto-3); margin: 0 0 8px; }
 .info-bloque h3 .ic { width: 15px; height: 15px; color: var(--acento); }
 .info-bloque h3:not(:first-child) { margin-top: 16px; }
 .info-bloque p { color: var(--texto-2); font-size: 14.5px; }
 .info-bloque .horario { background: none; border: 0; padding: 0; }
+.horario li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 4px 12px; }
+.horario li > span:first-child { white-space: nowrap; }
+.horario li > span:last-child { text-align: right; display: flex; flex-wrap: wrap; justify-content: flex-end; column-gap: 8px; }
+.horario li > span:last-child b, .horario-pop b { font-weight: inherit; }
+.horario li > span:last-child i, .horario-pop i { font-style: normal; white-space: nowrap; }
+@media (max-width: 360px) { .horario li { font-size: 13.5px; } .horario em { margin-left: 4px; } }
 .info-bloque .redes { margin-top: 0; }
 .info-bloque .carrusel-opiniones { margin: 0 -18px; padding: 2px 18px 2px; scroll-padding-inline: 18px; }
+.info-bloque .opinion { background: var(--sup-2); flex-basis: min(85%, 300px); padding: 16px; }
+.opinion blockquote { overflow-wrap: anywhere; }
 
 .campo textarea {
   min-height: 70px; border-radius: 14px; padding: 13px 16px; font-size: 16px; resize: vertical; background: var(--fondo);
@@ -596,3 +616,34 @@ h2 { font-family: var(--display); font-weight: 600; font-size: 23px; letter-spac
 .redes-perfil a:active { transform: scale(.97); }
 .redes-perfil .ic { width: 17px; height: 17px; color: var(--acento); }
 .redes-perfil span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 160px; }
+
+/* ───────── ¿dónde? (local o a domicilio) ───────── */
+.opciones-donde { margin-bottom: 16px; }
+#caja-direccion { display: grid; gap: 14px; }
+#caja-direccion.oculto { display: none; }
+.buscador-dir { position: relative; }
+.buscador-dir .ic { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; color: var(--texto-3); pointer-events: none; }
+.buscador-dir input { width: 100%; padding-left: 42px !important; }
+.sugerencias { list-style: none; background: var(--sup-2); border: 1px solid var(--linea); border-radius: var(--r-lg); overflow: hidden; }
+.sugerencias.oculto { display: none; }
+.sugerencias li + li { border-top: 1px solid var(--linea); }
+.sugerencias button { display: flex; gap: 10px; align-items: flex-start; width: 100%; padding: 12px 14px; text-align: left; background: none; border: 0; color: var(--texto); cursor: pointer; font: inherit; }
+.sugerencias button:hover, .sugerencias button:focus-visible { background: var(--acento-suave); outline: none; }
+.sugerencias .ic { width: 16px; height: 16px; margin-top: 2px; color: var(--acento); flex: none; }
+.sugerencias span { display: grid; gap: 2px; min-width: 0; }
+.sugerencias strong { font-weight: 600; font-size: 14.5px; }
+.sugerencias small { color: var(--texto-3); font-size: 12.5px; }
+.sin-sugerencias { padding: 12px 14px; color: var(--texto-3); font-size: 13.5px; }
+.cotizacion { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: var(--r-lg);
+  background: var(--acento-suave); border: 1px solid var(--acento); color: var(--texto-2); font-size: 14px; }
+.cotizacion > .ic { width: 20px; height: 20px; color: var(--acento); flex: none; }
+.cotizacion > div { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.cotizacion strong { color: var(--texto); font-weight: 600; font-size: 14px; }
+.cotizacion span { font-size: 12.5px; color: var(--texto-3); }
+.cotizacion-recargo { display: grid; text-align: right; font-weight: 700; color: var(--texto) !important; font-size: 15px !important; white-space: nowrap; }
+.cotizacion-recargo small { font-weight: 500; font-size: 11px; color: var(--texto-3); }
+.tarifas { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12.5px; color: var(--texto-3); }
+.tarifas span { width: 100%; }
+.tarifas b { font-weight: 500; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--linea); color: var(--texto-2); }
+.boleto-total { display: flex; justify-content: space-between; margin-top: 10px; font-size: 13.5px; color: var(--texto-2); }
+.boleto-total.total { padding-top: 10px; border-top: 1px dashed var(--linea); color: var(--texto); font-size: 15px; }

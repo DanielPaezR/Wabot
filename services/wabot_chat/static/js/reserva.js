@@ -76,17 +76,22 @@
   const hoja = $('#hoja-reserva');
   const cuerpo = $('#reserva-cuerpo');
   const pie = $('#reserva-pie');
-  const E = { paso: 'servicio', servicio: null, pro: undefined, fecha: null, hora: null, dias: null, horarios: {}, enviando: false, cita: null, horaDeseada: null };
+  const E = { paso: 'servicio', servicio: null, pro: undefined, fecha: null, hora: null, dias: null, horarios: {}, enviando: false, cita: null, horaDeseada: null,
+    modalidad: N.modalidad === 'domicilio' ? 'domicilio' : null, lugar: null, direccionTxt: '', detalle: '' };
+  const conDonde = () => !!N.a_domicilio;                      // el cliente indica dónde (local o su casa) antes de elegir hora
+  const donde = () => E.modalidad || (N.modalidad === 'local' ? 'local' : null);
+  const dondeListo = () => donde() === 'local' || (donde() === 'domicilio' && (E.lugar || (!N.google && E.direccionTxt.length >= 4)));
 
   const prosPara = (s) => PROS.filter((p) => !p.servicios.length || p.servicios.includes(s.id));
   const proPorId = (id) => PROS.find((p) => p.id === id);
   const pasos = () => {
     const l = ['servicio'];
     if (PROS.length > 1 && (!E.servicio || prosPara(E.servicio).length > 1)) l.push('profesional');
+    if (conDonde()) l.push('donde');
     l.push('horario', 'datos');
     return l;
   };
-  const TITULOS = { servicio: 'elige_servicio', profesional: 'con_quien', horario: 'elige_dia_hora', datos: 'confirma_reserva', listo: 'listo' };
+  const TITULOS = { donde: 'donde_te_atendemos', servicio: 'elige_servicio', profesional: 'con_quien', horario: 'elige_dia_hora', datos: 'confirma_reserva', listo: 'listo' };
 
   function abrirReserva(pre = {}) {
     if (!hoja) return;
@@ -102,10 +107,12 @@
     if (E.servicio && prosPara(E.servicio).length === 1) E.pro = prosPara(E.servicio)[0].id;
     if (!E.servicio && SERVICIOS.length === 1) { E.servicio = SERVICIOS[0]; if (prosPara(E.servicio).length === 1) E.pro = prosPara(E.servicio)[0].id; }
     let paso = 'servicio';
-    if (E.servicio) paso = E.pro === undefined ? 'profesional' : 'horario';
+    if (E.servicio) paso = E.pro === undefined ? 'profesional' : siguienteTrasPro();
     abrirHoja(hoja);
     ir(paso);
   }
+
+  const siguienteTrasPro = () => (conDonde() && !dondeListo() ? 'donde' : 'horario');
 
   function ir(paso) {
     E.paso = paso;
@@ -120,7 +127,7 @@
     pie.classList.add('oculto');
     pie.innerHTML = '';
     cuerpo.scrollTop = 0;
-    ({ servicio: pasoServicio, profesional: pasoProfesional, horario: pasoHorario, datos: pasoDatos, listo: pasoListo })[paso]();
+    ({ servicio: pasoServicio, profesional: pasoProfesional, donde: pasoDonde, horario: pasoHorario, datos: pasoDatos, listo: pasoListo })[paso]();
   }
 
   if (hoja) $('#reserva-atras').addEventListener('click', () => {
@@ -132,9 +139,13 @@
   function pintarChips() {
     const chips = [];
     if (E.paso !== 'servicio' && E.paso !== 'listo' && E.servicio) chips.push(`<button type="button" data-ir="servicio">${ic('scissors')}${esc(E.servicio.nombre)}</button>`);
-    if (['horario', 'datos'].includes(E.paso) && E.pro !== undefined) {
+    if (['donde', 'horario', 'datos'].includes(E.paso) && E.pro !== undefined) {
       const p = E.pro ? proPorId(E.pro) : null;
       chips.push(`<button type="button" data-ir="profesional">${ic('user')}${p ? esc(p.primer_nombre) : esc(T('primer_disponible'))}</button>`);
+    }
+    if (['horario', 'datos'].includes(E.paso) && conDonde() && dondeListo()) {
+      const txt = donde() === 'local' ? T('en_el_local') : (E.lugar ? E.lugar.corta : T('a_domicilio'));
+      chips.push(`<button type="button" data-ir="donde">${ic(donde() === 'local' ? 'pin' : 'home')}${esc(txt)}</button>`);
     }
     if (E.paso === 'datos' && E.fecha && E.hora) chips.push(`<button type="button" data-ir="horario">${ic('clock')}${esc(E.horaTxt)}</button>`);
     const c = $('#reserva-chips');
@@ -151,7 +162,7 @@
     cuerpo.innerHTML = `<ul class="opciones">${SERVICIOS.map((s) => `
       <li><button type="button" class="opcion ${E.servicio && E.servicio.id === s.id ? 'elegida' : ''}" data-id="${s.id}">
         <span class="opcion-texto"><strong>${esc(s.nombre)}</strong><span>${ic('clock')}${esc(s.duracion_txt)}${s.descripcion ? ' · ' + esc(s.descripcion) : ''}</span></span>
-        <span class="opcion-precio">${esc(s.precio_txt)}</span>
+        <span class="opcion-precio">${s.antes_txt ? `<s>${esc(s.antes_txt)}</s>` : ''}${esc(s.precio_txt)}</span>
       </button></li>`).join('')}</ul>`;
     $$('.opcion', cuerpo).forEach((b) => b.addEventListener('click', () => {
       const s = SERVICIOS.find((x) => x.id === Number(b.dataset.id));
@@ -160,7 +171,7 @@
       const pros = prosPara(s);
       if (pros.length === 1) E.pro = pros[0].id;
       else if (E.pro && !pros.some((p) => p.id === E.pro)) E.pro = undefined;
-      ir(pasos().includes('profesional') && E.pro === undefined ? 'profesional' : 'horario');
+      ir(pasos().includes('profesional') && E.pro === undefined ? 'profesional' : siguienteTrasPro());
     }));
   }
 
@@ -181,9 +192,125 @@
       const nuevo = b.dataset.id ? Number(b.dataset.id) : null;
       if (nuevo !== E.pro) { E.horarios = {}; E.hora = null; }
       E.pro = nuevo;
-      ir('horario');
+      ir(siguienteTrasPro());
     }));
   }
+
+  // ───────────── ¿dónde? (en el local o a domicilio, con recargo según distancia) ─────────────
+  function pasoDonde() {
+    const ambos = N.modalidad === 'ambos';
+    const tarifas = (N.tarifas || []).length
+      ? `<div class="tarifas"><span>${esc(T('tarifas_domicilio'))}</span>${N.tarifas.map((t) => `<b>${esc(T('hasta_km', { km: t.hasta_km }))} · ${esc(t.recargo_txt || T('sin_recargo'))}</b>`).join('')}</div>` : '';
+    cuerpo.innerHTML = `
+      ${ambos ? `<ul class="opciones opciones-donde">
+        <li><button type="button" class="opcion ${donde() === 'local' ? 'elegida' : ''}" data-modalidad="local">
+          <span class="avatar avatar-cualquiera">${ic('pin')}</span>
+          <span class="opcion-texto"><strong>${esc(T('en_el_local'))}</strong><span>${esc(N.direccion || T('en_el_local_sub'))}</span></span>${ic('chevron', 'tenue')}</button></li>
+        <li><button type="button" class="opcion ${donde() === 'domicilio' ? 'elegida' : ''}" data-modalidad="domicilio">
+          <span class="avatar avatar-cualquiera">${ic('home')}</span>
+          <span class="opcion-texto"><strong>${esc(T('en_tu_casa'))}</strong><span>${esc(T('en_tu_casa_sub'))}${N.zona ? ' · ' + esc(N.zona) : ''}</span></span>${ic('chevron', 'tenue')}</button></li>
+      </ul>` : ''}
+      <div id="caja-direccion" class="${donde() === 'domicilio' ? '' : 'oculto'}">
+        <label class="campo"><span>${esc(T('tu_direccion'))}</span>
+          ${N.google
+            ? `<div class="buscador-dir">${ic('search')}<input id="dir-buscar" autocomplete="off" maxlength="200" placeholder="${esc(T('buscar_dir_ph'))}" value="${esc(E.lugar ? E.lugar.direccion : '')}"></div>
+               <ul class="sugerencias oculto" id="sugerencias" role="listbox"></ul>`
+            : `<textarea id="dir-texto" rows="2" maxlength="200" autocomplete="street-address" placeholder="${esc(T('direccion_ph'))}">${esc(E.direccionTxt || (leer(CLAVE_CLIENTE) || {}).direccion || '')}</textarea>`}
+        </label>
+        <div id="cotizacion"></div>
+        <label class="campo"><span>${esc(T('detalle_dir'))}</span><input id="dir-detalle" maxlength="120" value="${esc(E.detalle)}"></label>
+        ${tarifas}
+        <p class="error-form oculto" id="error-donde"></p>
+      </div>`;
+    $$('[data-modalidad]', cuerpo).forEach((b) => b.addEventListener('click', () => {
+      if (E.modalidad !== b.dataset.modalidad) E.horarios = {};
+      E.modalidad = b.dataset.modalidad;
+      $$('[data-modalidad]', cuerpo).forEach((x) => x.classList.toggle('elegida', x === b));
+      if (E.modalidad === 'local') return ir('horario');
+      $('#caja-direccion').classList.remove('oculto');
+      pieDonde();
+      const i = $('#dir-buscar') || $('#dir-texto');
+      if (i) i.focus();
+    }));
+    $('#dir-detalle').addEventListener('input', (e) => { E.detalle = e.target.value; });
+    if (N.google) iniciarBuscador(); else {
+      const t = $('#dir-texto');
+      E.direccionTxt = t.value.trim();
+      t.addEventListener('input', () => { E.direccionTxt = t.value.trim(); pieDonde(); });
+    }
+    pintarCotizacion();
+    pieDonde();
+  }
+
+  function pieDonde() {
+    if (donde() !== 'domicilio') { pie.classList.add('oculto'); return; }
+    pie.classList.remove('oculto');
+    pie.innerHTML = `<button class="boton boton-primario boton-grande ancho" type="button" id="b-donde" ${dondeListo() ? '' : 'disabled'}>${esc(T('continuar'))}</button>`;
+    $('#b-donde').addEventListener('click', () => { if (dondeListo()) { E.horarios = {}; ir('horario'); } });
+  }
+
+  function pintarCotizacion(cargando) {
+    const caja = $('#cotizacion');
+    if (!caja) return;
+    if (cargando) { caja.innerHTML = `<div class="cotizacion"><span class="girando"></span>${esc(T('calculando'))}</div>`; return; }
+    if (!E.lugar) { caja.innerHTML = ''; return; }
+    const l = E.lugar;
+    caja.innerHTML = `<div class="cotizacion">${ic('route')}
+      <div><strong>${esc(l.direccion)}</strong>${l.km != null ? `<span>${esc(T('distancia_km', { km: String(l.km).replace('.', ','), min: l.minutos }))}</span>` : ''}</div>
+      <span class="cotizacion-recargo"><small>${esc(T('recargo_domicilio'))}</small>${esc(l.recargo_txt || T('sin_recargo'))}</span></div>`;
+  }
+
+  function iniciarBuscador() {
+    const input = $('#dir-buscar');
+    const lista = $('#sugerencias');
+    const err = $('#error-donde');
+    let t = null, pedido = 0;
+    if (!E.sesionLugar) E.sesionLugar = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()).replace(/[^a-zA-Z0-9-]/g, '');
+    const cerrar = () => { lista.classList.add('oculto'); lista.innerHTML = ''; };
+    input.addEventListener('input', () => {
+      E.lugar = null; pintarCotizacion(); pieDonde(); err.classList.add('oculto');
+      clearTimeout(t);
+      const q = input.value.trim();
+      if (q.length < 3) return cerrar();
+      t = setTimeout(async () => {
+        const n = ++pedido;
+        const r = await api(`/lugares?q=${encodeURIComponent(q)}&s=${E.sesionLugar}`).catch(() => ({}));
+        if (n !== pedido) return;
+        const sug = r.sugerencias || [];
+        lista.innerHTML = sug.length ? sug.map((x, i) => `<li><button type="button" role="option" data-i="${i}">${ic('pin')}<span><strong>${esc(x.principal || x.texto)}</strong><small>${esc(x.secundario || '')}</small></span></button></li>`).join('')
+          : `<li class="sin-sugerencias">${esc(T('sin_sugerencias'))}</li>`;
+        lista.classList.remove('oculto');
+        $$('button', lista).forEach((b) => b.addEventListener('click', () => {
+          const x = sug[Number(b.dataset.i)];
+          input.value = x.texto;
+          cerrar();
+          cotizar({ place_id: x.place_id, s: E.sesionLugar }, x.principal || x.texto);
+        }));
+      }, 280);
+    });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); const b = $('button', lista); if (b) b.click(); else if (input.value.trim().length >= 4) cotizar({ texto: input.value.trim() }); }
+    });
+  }
+
+  async function cotizar(cuerpoPedido, corta) {
+    const err = $('#error-donde');
+    pintarCotizacion(true);
+    const r = await api('/cotizar', { method: 'POST', body: JSON.stringify(cuerpoPedido) }).catch(() => ({ ok: false, error: T('sin_conexion') }));
+    E.sesionLugar = null;   // la sesión de autocompletado termina al elegir
+    if (E.paso !== 'donde') return;
+    if (!r.ok) {
+      E.lugar = null; pintarCotizacion(); pieDonde();
+      err.textContent = r.error || T('sin_sugerencias'); err.classList.remove('oculto');
+      return;
+    }
+    E.lugar = { token: r.lugar, direccion: r.direccion, corta: corta || r.direccion.split(',')[0], km: r.km, minutos: r.minutos, recargo: r.recargo, recargo_txt: r.recargo_txt };
+    E.horarios = {};
+    pintarCotizacion();
+    pieDonde();
+  }
+
+  const paramsDonde = () => (conDonde() ? `&modalidad=${donde() || ''}${E.lugar && donde() === 'domicilio' ? '&lugar=' + encodeURIComponent(E.lugar.token) : ''}` : '');
 
   async function cargarDias() {
     if (E.dias) return E.dias;
@@ -222,14 +349,14 @@
 
   async function cargarHoras() {
     const caja = $('#horas');
-    const clave = `${E.servicio.id}|${E.pro || ''}|${E.fecha}`;
+    const clave = `${E.servicio.id}|${E.pro || ''}|${E.fecha}|${paramsDonde()}`;
     caja.innerHTML = `<div class="horas-grupo"><div class="rejilla-horas">${'<span class="hora esqueleto"></span>'.repeat(8)}</div></div>`;
     let r = E.horarios[clave];
     if (!r) {
-      r = await api(`/horarios?servicio_id=${E.servicio.id}&fecha=${E.fecha}${E.pro ? '&profesional_id=' + E.pro : ''}`);
+      r = await api(`/horarios?servicio_id=${E.servicio.id}&fecha=${E.fecha}${E.pro ? '&profesional_id=' + E.pro : ''}${paramsDonde()}`);
       if (r.ok) E.horarios[clave] = r;
     }
-    if (clave !== `${E.servicio.id}|${E.pro || ''}|${E.fecha}` || E.paso !== 'horario') return;
+    if (clave !== `${E.servicio.id}|${E.pro || ''}|${E.fecha}|${paramsDonde()}` || E.paso !== 'horario') return;
     if (!r.ok) { caja.innerHTML = `<p class="vacio">${esc(r.error || T('error_horarios'))}</p>`; return; }
     if (!r.horarios.length && E.fechaAuto && r.siguiente) {
       E.fechaAuto = false;
@@ -273,13 +400,17 @@
   function pasoDatos() {
     const c = leer(CLAVE_CLIENTE) || {};
     const p = E.pro ? proPorId(E.pro) : null;
-    const lugar = N.a_domicilio ? `${T('a_domicilio')}${N.zona ? ' · ' + N.zona : ''}` : (N.direccion || '');
+    const aCasa = donde() === 'domicilio';
+    const lugar = aCasa ? (E.lugar ? E.lugar.direccion : E.direccionTxt) + (E.detalle ? ' · ' + E.detalle : '') : (N.direccion || '');
+    const recargo = aCasa && E.lugar && E.lugar.recargo ? E.lugar.recargo_txt : '';
     cuerpo.innerHTML = `
       <div class="resumen">
         <div class="resumen-fila">${p ? avatar(p, 'avatar-sm') : `<span class="avatar avatar-sm avatar-cualquiera">${ic('sparkle')}</span>`}
           <div><strong>${esc(E.servicio.nombre)}</strong><span>${p ? esc(T('con_x', { nombre: p.nombre })) : esc(T('con_primer', { pro: N.pro }))}</span></div>
-          <span class="resumen-precio">${esc(E.servicio.precio_txt)}</span></div>
-        <div class="resumen-fila resumen-cuando">${ic('calendar')}<div><strong>${esc(E.horaTxt)}</strong><span>${esc(E.servicio.duracion_txt)}${lugar ? ' · ' + esc(lugar) : ''}</span></div></div>
+          <span class="resumen-precio">${E.servicio.antes_txt ? `<s>${esc(E.servicio.antes_txt)}</s>` : ''}${esc(E.servicio.precio_txt)}</span></div>
+        ${E.servicio.promo ? `<div class="resumen-fila resumen-cuando">${ic('tag')}<div><strong>${esc(E.servicio.promo.titulo)}</strong><span>${esc(T('promocion'))}</span></div></div>` : ''}
+        <div class="resumen-fila resumen-cuando">${ic('calendar')}<div><strong>${esc(E.horaTxt)}</strong><span>${esc(E.servicio.duracion_txt)}${lugar && !aCasa ? ' · ' + esc(lugar) : ''}</span></div></div>
+        ${aCasa ? `<div class="resumen-fila resumen-cuando">${ic('home')}<div><strong>${esc(T('a_domicilio'))}</strong><span>${esc(lugar)}</span></div>${recargo ? `<span class="resumen-precio">+${esc(recargo)}</span>` : ''}</div>` : ''}
       </div>
       <form id="form-datos" class="formulario" novalidate>
         <label class="campo"><span>${esc(T('tu_nombre'))}</span>
@@ -287,15 +418,12 @@
         <label class="campo"><span>${esc(T('tel_whatsapp'))}</span>
           <input name="telefono" type="tel" inputmode="tel" autocomplete="tel" required maxlength="20" placeholder="${esc(N.tel_ejemplo)}" value="${esc(c.telefono || '')}">
           <small>${esc(T('tel_ayuda'))}</small></label>
-        ${N.a_domicilio ? `<label class="campo"><span>${esc(T('direccion'))}</span>
-          <textarea name="direccion" rows="2" required maxlength="200" autocomplete="street-address" placeholder="${esc(T('direccion_ph'))}">${esc(c.direccion || '')}</textarea>
-          <small>${esc(T('direccion_ayuda'))}</small></label>` : ''}
         <p class="error-form oculto" id="error-form"></p>
       </form>`;
     pie.classList.remove('oculto');
     pie.innerHTML = `<button class="boton boton-primario boton-grande ancho" type="submit" form="form-datos" id="confirmar">${esc(T('confirmar_reserva'))}</button>`;
     const form = $('#form-datos');
-    const primero = !c.nombre ? form.nombre : (!c.telefono ? form.telefono : (N.a_domicilio && !c.direccion ? form.direccion : null));
+    const primero = !c.nombre ? form.nombre : (!c.telefono ? form.telefono : null);
     if (primero && window.matchMedia('(min-width: 720px)').matches) primero.focus();
     form.addEventListener('submit', (e) => { e.preventDefault(); confirmar(form); });
   }
@@ -304,16 +432,18 @@
     if (E.enviando) return;
     const nombre = form.nombre.value.trim();
     const telefono = form.telefono.value.trim();
-    const direccion = form.direccion ? form.direccion.value.trim() : '';
+    const aCasa = donde() === 'domicilio';
+    const direccion = aCasa && !E.lugar ? E.direccionTxt : '';
     const err = $('#error-form');
     const mostrar = (t, campo) => { err.textContent = t; err.classList.remove('oculto'); if (campo && form[campo]) form[campo].focus(); };
     if (nombre.length < 2) return mostrar(T('escribe_nombre'), 'nombre');
     if (telefono.replace(/\D/g, '').length < 7) return mostrar(T('escribe_whatsapp', { ej: N.tel_ejemplo }), 'telefono');
-    if (N.a_domicilio && direccion.length < 4) return mostrar(T('escribe_direccion'), 'direccion');
+    if (aCasa && !dondeListo()) { aviso(T('escribe_direccion')); return ir('donde'); }
     E.enviando = true;
     const boton = $('#confirmar');
     boton.disabled = true; boton.innerHTML = `<span class="girando"></span>${esc(T('reservando'))}`;
-    const r = await api('', { method: 'POST', body: JSON.stringify({ servicio_id: E.servicio.id, profesional_id: E.pro || null, fecha: E.fecha, hora: E.hora, nombre, telefono, direccion }) })
+    const r = await api('', { method: 'POST', body: JSON.stringify({ servicio_id: E.servicio.id, profesional_id: E.pro || null, fecha: E.fecha, hora: E.hora, nombre, telefono, direccion,
+      modalidad: donde(), lugar: aCasa && E.lugar ? E.lugar.token : null, detalle: aCasa ? E.detalle : '' }) })
       .catch(() => ({ ok: false, error: T('sin_conexion') }));
     E.enviando = false;
     if (!r.ok) {
@@ -323,9 +453,10 @@
         aviso(r.error);
         return ir('horario');
       }
+      if (r.campo === 'direccion') { aviso(r.error); E.lugar = null; return ir('donde'); }
       return mostrar(r.error || T('no_pudimos_reservar'), r.campo);
     }
-    guardar(CLAVE_CLIENTE, { nombre: r.cliente.nombre, telefono: r.cliente.telefono, direccion: direccion || (leer(CLAVE_CLIENTE) || {}).direccion || '' });
+    guardar(CLAVE_CLIENTE, { nombre: r.cliente.nombre, telefono: r.cliente.telefono, direccion: (aCasa && r.cita.direccion) || (leer(CLAVE_CLIENTE) || {}).direccion || '' });
     guardar(CLAVE_TOKEN, r.token);
     E.cita = r.cita;
     E.horarios = {};
@@ -355,7 +486,7 @@
     const c = E.cita;
     const p = { foto: c.profesional_foto, iniciales: c.profesional_iniciales };
     const nombre = ((leer(CLAVE_CLIENTE) || {}).nombre || '').split(' ')[0];
-    const lugar = c.direccion || (N.a_domicilio ? '' : N.direccion);
+    const lugar = c.direccion || (c.modalidad === 'domicilio' ? '' : N.direccion);
     cuerpo.innerHTML = `
       <div class="exito">
         <div class="exito-check"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="m15 27 7 7 15-16"/></svg></div>
@@ -363,12 +494,14 @@
         <p>${esc(T('cita_reservada'))}</p>
       </div>
       <div class="boleto">
-        <div class="boleto-fila">${avatar(p, 'avatar-sm')}<div><strong>${esc(c.servicio)}</strong><span>${esc(T('con_x', { nombre: c.profesional }))}</span></div><span class="resumen-precio">${esc(c.precio_txt)}</span></div>
+        <div class="boleto-fila">${avatar(p, 'avatar-sm')}<div><strong>${esc(c.servicio)}</strong><span>${esc(T('con_x', { nombre: c.profesional }))}</span></div><span class="resumen-precio">${c.antes_txt ? `<s>${esc(c.antes_txt)}</s>` : ''}${esc(c.precio_txt)}</span></div>
         <div class="boleto-corte"></div>
         <div class="boleto-datos">
           <div><span>${esc(T('dia'))}</span><strong>${esc(mayus(c.fecha_txt))}</strong></div>
           <div><span>${esc(T('hora'))}</span><strong>${esc(c.hora_txt)}</strong></div>
         </div>
+        ${c.recargo_txt ? `<div class="boleto-total"><span>${esc(T('recargo_domicilio'))}</span><b>+${esc(c.recargo_txt)}</b></div>` : ''}
+        ${c.total_txt ? `<div class="boleto-total total"><span>${esc(T('total'))}</span><b>${esc(c.total_txt)}</b></div>` : ''}
         ${lugar ? `<p class="boleto-dir">${ic(c.direccion ? 'home' : 'pin')}${esc(lugar)}</p>` : ''}
       </div>
       <div class="acciones-exito">

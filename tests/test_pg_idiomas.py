@@ -124,10 +124,10 @@ check('reserva con número internacional (+1)', r.status_code == 200 and j['clie
 fila = sql('SELECT direccion_cliente, idioma_cliente FROM citas WHERE id = %s', (j['cita']['id'],), uno=True)
 check('la cita guarda la dirección', fila['direccion_cliente'] == 'Hotel Riu Palace, kamer 512')
 check('la cita guarda el idioma del cliente', fila['idioma_cliente'] == 'en')
-r = reservar(telefono='5601234', hora='18:00', nombre='Ana Local')
+r = reservar(telefono='5601234', hora='09:00', nombre='Ana Local')   # a domicilio: lejos de la cita de las 17:00 (se reserva el trayecto)
 check('también acepta el número local de Aruba', r.status_code == 200 and r.get_json()['cliente']['telefono'] == '5601234')
 aviso = sql("SELECT titulo, mensaje FROM notificaciones_profesional WHERE profesional_id = %s ORDER BY id DESC LIMIT 1", (PRO,), uno=True)
-check('el aviso al barbero va en español y con la dirección', aviso['titulo'] == 'Nueva cita' and 'a las 6:00 p. m.' in aviso['mensaje']
+check('el aviso al barbero va en español y con la dirección', aviso['titulo'] == 'Nueva cita' and 'a las 9:00 a. m.' in aviso['mensaje']
       and 'Corte Clásico' in aviso['mensaje'], aviso['mensaje'])
 
 # ── agenda del barbero: dirección y recordatorio en el idioma del cliente ──

@@ -29,6 +29,26 @@
     .campo input:focus, .campo textarea:focus { border-color: var(--wb-accent); box-shadow: 0 0 0 4px var(--wb-accent-soft); }
     .campo.error input, .campo.error textarea { border-color: var(--wb-bad); }
     .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+    .segmento { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 12px; }
+    .segmento label { display: grid; gap: 2px; padding: 12px; border-radius: 14px; border: 1px solid var(--wb-line-strong); cursor: pointer; text-align: center; font-weight: 600; font-size: 14px; }
+    .segmento label small { font-weight: 400; font-size: 12px; color: var(--wb-text-3); }
+    .segmento input { position: absolute; opacity: 0; pointer-events: none; }
+    .segmento label:has(input:checked) { border-color: var(--wb-accent); background: var(--wb-accent-soft); }
+    .caja-dom *, .caja-dom { box-sizing: border-box; min-width: 0; }
+    .caja-dom .dos { align-items: start; }
+    .caja-dom { margin-top: 14px; padding: 14px 16px; border-radius: 14px; background: var(--wb-surface-2); border: 1px solid var(--wb-line); }
+    .caja-dom h3 { margin: 0; font-size: 15px; }
+    .caja-dom .campo:first-of-type { margin-top: 8px; }
+    .fila-ubicar { display: flex; gap: 8px; }
+    .fila-ubicar input { flex: 1; }
+    .ubicada { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--wb-good-text, #86efac); }
+    .ubicada.no { color: var(--wb-warn-text); }
+    .tarifa { display: grid; grid-template-columns: 1fr 1fr 40px; gap: 8px; align-items: center; margin-top: 8px; }
+    .tarifa input { height: 42px; border-radius: 12px; padding: 0 12px; font: 15px var(--wb-font); color: var(--wb-text); background: var(--wb-bg); border: 1px solid var(--wb-line-strong); width: 100%; }
+    .tarifa button { height: 40px; border-radius: 10px; border: 1px solid var(--wb-line); background: none; color: var(--wb-text-3); cursor: pointer; font-size: 18px; }
+    .tarifas-cab { display: grid; grid-template-columns: 1fr 1fr 40px; gap: 8px; font-size: 12px; font-weight: 700; color: var(--wb-text-3); margin-top: 6px; }
+    .nota-beta { font-size: 12.5px; color: var(--wb-text-3); margin: 12px 0 0; line-height: 1.45; }
+    @media (max-width: 520px) { .segmento { grid-template-columns: 1fr; } }
     .color-fila { display: flex; gap: 10px; align-items: center; }
     .color-fila input[type=color] { width: 52px; height: 44px; padding: 4px; border-radius: 12px; cursor: pointer; }
     .muestras { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -129,13 +149,37 @@
         <h2><b>2</b>Contacto y ubicación</h2>
         <label class="campo"><span>WhatsApp del negocio</span><input name="whatsapp" type="tel" inputmode="tel" value="{{ datos.whatsapp }}" placeholder="+297 641 2566">
           <small>Con código de país. Es el botón «WhatsApp» de tu perfil.</small></label>
-        <label class="interruptor">
-          <div><strong>Servicio a domicilio</strong><small>Vas a donde está el cliente: al reservar te escribe su dirección.</small></div>
-          <input type="checkbox" name="a_domicilio" {% if datos.a_domicilio %}checked{% endif %}>
-        </label>
-        <label class="campo" id="campo-zona"><span>Zona donde atiendes</span><input name="zona" maxlength="80" value="{{ datos.zona }}" placeholder="Ej. Aruba, Medellín"></label>
+        <div class="campo"><span>¿Dónde atiendes?</span>
+          <div class="segmento" id="modalidad">
+            <label><input type="radio" name="modalidad" value="local" {% if datos.modalidad == 'local' %}checked{% endif %}>En mi local<small>El cliente viene</small></label>
+            <label><input type="radio" name="modalidad" value="domicilio" {% if datos.modalidad == 'domicilio' %}checked{% endif %}>A domicilio<small>Voy donde el cliente</small></label>
+            <label><input type="radio" name="modalidad" value="ambos" {% if datos.modalidad == 'ambos' %}checked{% endif %}>Ambos<small>El cliente elige</small></label>
+          </div>
+        </div>
         <label class="campo" id="campo-direccion"><span>Dirección del local</span><input name="direccion" maxlength="200" value="{{ datos.direccion }}" placeholder="Calle, número, barrio, ciudad">
-          <small>Se usa para el botón «Cómo llegar».</small></label>
+          <small>Se muestra en tu perfil y en el botón «Cómo llegar».</small></label>
+        <div class="caja-dom" id="caja-dom">
+          <h3>Servicio a domicilio</h3>
+          <label class="campo" id="campo-zona"><span>Zona donde atiendes</span><input name="zona" maxlength="80" value="{{ datos.zona }}" placeholder="Ej. Medellín y Envigado"></label>
+          <div class="campo" id="campo-base_direccion"><span>¿De dónde sales? (tu casa)</span>
+            <div class="fila-ubicar"><input name="base_direccion" maxlength="200" value="{{ datos.dom.base.direccion }}" placeholder="Calle, número, barrio, ciudad">
+              {% if datos.google %}<button type="button" class="wb-btn wb-btn-ghost" id="ubicar">Ubicar</button>{% endif %}</div>
+            <p class="ubicada {% if datos.dom.base.lat is none %}no{% endif %}" id="ubicada">{% if datos.dom.base.lat is not none %}✓ Ubicada en el mapa{% elif datos.google %}Aún no está ubicada en el mapa{% else %}Se ubicará en el mapa cuando se active Google Maps{% endif %}</p>
+            <small>No se muestra a los clientes. Desde aquí medimos la distancia para cobrar el recargo.</small>
+          </div>
+          <div class="campo" id="campo-tarifas"><span>Recargo según la distancia ({{ datos.moneda }})</span>
+            <div class="tarifas-cab"><span>Hasta (km)</span><span>Recargo</span><span></span></div>
+            <div id="tarifas"></div>
+            <button type="button" class="wb-btn wb-btn-ghost" id="mas-tarifa" style="margin-top:8px;justify-self:start">+ Agregar rango</button>
+            <small>Ej.: hasta 3 km → 5.000; hasta 6 km → 8.000. Más lejos del último rango no se aceptan reservas.</small>
+          </div>
+          <div class="dos">
+            <label class="campo"><span>Distancia máxima (km)</span><input name="max_km" type="number" min="0" step="0.5" value="{{ ('%g' % datos.dom.max_km) if datos.dom.max_km is not none else '' }}" placeholder="Sin límite"></label>
+            <label class="campo"><span>Margen entre citas (min)</span><input name="margen_min" type="number" min="0" max="120" step="5" value="{{ datos.dom.margen }}">
+              <small>Para parquear, montar y alistar.</small></label>
+          </div>
+          <p class="nota-beta">El tiempo de viaje entre una cita y otra se calcula en moto con Google Maps y se reserva automáticamente: las horas que no alcanzan se ocultan.{% if not datos.google %} <strong>Google Maps aún no está activado</strong>: mientras tanto se cobra el primer rango y se reservan 20 min + margen entre citas.{% else %} Las rutas en moto de Google están en beta: pueden faltar detalles de algunas vías.{% endif %}</p>
+        </div>
       </section>
 
       <!-- 3. Redes -->
@@ -301,10 +345,54 @@
   $$('#idiomas input').forEach((i) => i.addEventListener('change', () => { pintarTraducciones(); pintarIdiomasVista(); marcar(); }));
 
   // ── a domicilio ──
-  const domicilio = form.elements.a_domicilio;
-  const ubicacion = () => { $('#campo-zona').style.display = domicilio.checked ? '' : 'none'; $('#campo-direccion').style.display = domicilio.checked ? 'none' : ''; };
-  domicilio.addEventListener('change', ubicacion);
+  const modalidad = () => (form.querySelector('[name="modalidad"]:checked') || {}).value || 'local';
+  const ubicacion = () => {
+    const m = modalidad();
+    $('#caja-dom').style.display = m === 'local' ? 'none' : '';
+    $('#campo-direccion').style.display = m === 'domicilio' ? 'none' : '';
+  };
+  $$('[name="modalidad"]').forEach((r) => r.addEventListener('change', ubicacion));
   ubicacion();
+  let base = { ...D.dom.base };
+  form.elements.base_direccion.addEventListener('input', () => {
+    base = { direccion: form.elements.base_direccion.value, lat: null, lng: null };
+    const u = $('#ubicada'); u.className = 'ubicada no'; u.textContent = D.google ? 'Se ubicará en el mapa al guardar (o toca «Ubicar»)' : 'Se ubicará en el mapa cuando se active Google Maps';
+  });
+  const bUbicar = $('#ubicar');
+  if (bUbicar) bUbicar.addEventListener('click', async () => {
+    const u = $('#ubicada');
+    bUbicar.disabled = true; u.className = 'ubicada'; u.textContent = 'Buscando…';
+    let r = {};
+    try {
+      const res = await fetch('/negocio/perfil/ubicar', { method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': CSRF }, body: JSON.stringify({ texto: form.elements.base_direccion.value }) });
+      r = await res.json().catch(() => ({}));
+    } catch (e) { r = { error: 'Sin conexión' }; }
+    bUbicar.disabled = false;
+    if (!r.ok) { u.className = 'ubicada no'; u.textContent = r.error || 'No encontramos esa dirección'; return; }
+    base = { direccion: form.elements.base_direccion.value, lat: r.lat, lng: r.lng };
+    u.className = 'ubicada';
+    u.innerHTML = `✓ ${r.direccion.replace(/[&<>"]/g, '')} · <a href="https://www.google.com/maps/search/?api=1&query=${r.lat},${r.lng}" target="_blank" rel="noopener">ver en el mapa</a>`;
+    marcar();
+  });
+  function filaTarifa(t = {}) {
+    const div = document.createElement('div');
+    div.className = 'tarifa';
+    div.innerHTML = `<input type="number" min="0" step="0.5" data-k="hasta_km" placeholder="km" value="${t.hasta_km ?? ''}">
+      <input type="number" min="0" step="any" data-k="recargo" placeholder="0" value="${t.recargo ?? ''}">
+      <button type="button" aria-label="Quitar">×</button>`;
+    div.querySelector('button').addEventListener('click', () => { div.remove(); marcar(); });
+    $('#tarifas').appendChild(div);
+  }
+  (D.dom.tarifas || []).forEach(filaTarifa);
+  $('#mas-tarifa').addEventListener('click', () => {
+    const filas = $$('#tarifas .tarifa');
+    const ultimo = filas.length ? Number(filas[filas.length - 1].querySelector('[data-k="hasta_km"]').value) || 0 : 0;
+    filaTarifa({ hasta_km: ultimo + 3 });
+    marcar();
+  });
+  const tarifas = () => $$('#tarifas .tarifa').map((f) => ({ hasta_km: f.querySelector('[data-k="hasta_km"]').value, recargo: f.querySelector('[data-k="recargo"]').value }))
+    .filter((t) => t.hasta_km !== '' || t.recargo !== '');
 
   // ── color ──
   $$('[data-color]').forEach((b) => b.addEventListener('click', () => { form.elements.color_acento.value = b.dataset.color; marcar(); }));
@@ -334,7 +422,8 @@
     textos.forEach((t) => { otros.forEach((i) => { const v = ((traducciones[i] || {})[t] || '').trim(); if (v) { pares[t] = pares[t] || {}; pares[t][i] = v; } }); });
     const cuerpo = {
       nombre: f.nombre.value, tipo_texto: f.tipo_texto.value, descripcion: f.descripcion.value, color_acento: f.color_acento.value,
-      whatsapp: f.whatsapp.value, a_domicilio: f.a_domicilio.checked, zona: f.zona.value, direccion: f.direccion.value,
+      whatsapp: f.whatsapp.value, modalidad: modalidad(), zona: f.zona.value, direccion: f.direccion.value,
+      domicilio: { base: { ...base, direccion: f.base_direccion.value }, tarifas: tarifas(), max_km: f.max_km.value, margen_min: f.margen_min.value },
       instagram: f.instagram.value, tiktok: f.tiktok.value, facebook: f.facebook.value, sitio_web: f.sitio_web.value,
       politicas: { pagos: f.politica_pagos.value, cancelacion: f.politica_cancelacion.value, retrasos: f.politica_retrasos.value },
       saludo_asistente: f.saludo_asistente.value, idiomas: idiomasActivos(), traducciones: pares,
@@ -349,10 +438,16 @@
     b.disabled = false; b.textContent = 'Guardar cambios';
     if (!r.ok) {
       estado(r.error || 'No se pudo guardar', 'error');
-      if (r.campo && f[r.campo]) { const c = f[r.campo].closest('.campo'); if (c) c.classList.add('error'); f[r.campo].focus(); }
+      const c = (r.campo && f[r.campo]) ? f[r.campo].closest('.campo') : (r.campo ? $('#campo-' + r.campo) : null);
+      if (c) { c.classList.add('error'); c.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+      if (r.campo && f[r.campo] && f[r.campo].focus) f[r.campo].focus();
       return;
     }
     sucio = false;
+    if (r.base && r.base.lat != null) {
+      base = r.base;
+      const u = $('#ubicada'); if (u && u.classList.contains('no')) { u.className = 'ubicada'; u.textContent = '✓ Ubicada en el mapa'; }
+    }
     estado('Guardado ✓');
     recargar();
   });
