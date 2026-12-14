@@ -191,20 +191,145 @@
         </button>`;
       }
       const pro = proPorId(c.profesional_id);
-      return `<button type="button" class="ag-cita ${c.estado} ${pasada && c.estado === 'confirmado' ? 'pendiente-cierre' : ''} ${pasada ? 'pasada' : ''}" data-cita="${c.id}">
+      const dom = c.modalidad === 'domicilio';
+      return `${trayectoHtml(c)}<button type="button" class="ag-cita ${c.estado} ${dom ? 'domicilio' : ''} ${pasada && c.estado === 'confirmado' ? 'pendiente-cierre' : ''} ${pasada ? 'pasada' : ''}" data-cita="${c.id}">
         <span class="ag-hora">${horaCorta(c.hora_txt)}<small>${esc(sufijo(c.hora_txt))}<br>${esc(c.duracion_txt)}</small></span>
         <span class="ag-tarjeta">
-          <span class="ag-tarjeta-fila"><strong>${esc(c.cliente)}</strong>${c.nueva && c.estado === 'confirmado' ? '<em class="ag-nueva">Nueva</em>' : ''}${estadoPill(c)}</span>
+          <span class="ag-tarjeta-fila"><strong>${esc(c.cliente)}</strong>${c.nueva && c.estado === 'confirmado' ? '<em class="ag-nueva">Nueva</em>' : ''}${dom ? `<em class="ag-dom">${ic('moto')}A domicilio</em>` : ''}${estadoPill(c)}</span>
           <span>${esc(c.servicio)} · ${esc(c.precio_txt)}</span>
           ${c.direccion ? `<span class="ag-donde">${ic('home')}${esc(c.direccion)}${c.recargo_txt ? ' · +' + esc(c.recargo_txt) : ''}</span>` : ''}
           ${todos && pro ? `<span class="ag-de">${avatar(pro, 'avatar-xs')}${esc(pro.primer_nombre)}</span>` : ''}
         </span>
       </button>`;
-    }).join('');
+    }).join('') + casaHtml();
     $$('[data-cita]', caja).forEach((b) => b.addEventListener('click', () => abrirCita(Number(b.dataset.cita))));
+    const bCasa = $('[data-casa]', caja);
+    if (bCasa) bCasa.addEventListener('click', () => abrirCasa(Number(bCasa.dataset.casa)));
     $$('[data-hueco]', caja).forEach((b) => b.addEventListener('click', () => abrirNuevaCita({ hora: b.dataset.hueco, profesional_id: E.filtro })));
     const ahora = $('.ag-ahora', caja);
     if (ahora && !E.yaCentrado) { E.yaCentrado = true; setTimeout(() => ahora.scrollIntoView({ block: 'center', behavior: 'smooth' }), 150); }
+  }
+
+  // ───────────── a domicilio: trayectos y navegación ─────────────
+  const minTxt = (m) => (m >= 60 ? Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : '') : m + ' min');
+  const kmTxt = (k) => (k == null ? '' : String(k).replace('.', ',') + ' km');
+  function trayectoHtml(c) {
+    const t = c.trayecto;
+    if (!t || c.estado === 'cancelado' || c.estado === 'no_asistio') return '';
+    if (E.filtro === 'todos' && Object.keys(E.dia.rutas || {}).length > 1) return '';   // varias personas: ver la ruta de cada una
+    const nivel = t.holgura != null && t.holgura < 0 ? 'no-alcanza' : (t.holgura != null && t.holgura < 10 ? 'justo' : '');
+    const extra = nivel === 'no-alcanza' ? ` · <b>no alcanzas: faltan ${-t.holgura} min</b>` : ` · sal a las <b>${esc(t.salir_txt)}</b>`;
+    return `<div class="ag-trayecto ${nivel}">${ic('moto')}<span><b>${minTxt(t.min)}</b>${t.km != null ? ' · ' + kmTxt(t.km) : ''} ${esc(t.desde_txt)}${t.editado ? ' (ajustado)' : t.estimado ? ' (aprox.)' : ''}${extra}</span></div>`;
+  }
+  function proDeLaLinea() {
+    if (E.filtro !== 'todos') return E.filtro;
+    const ids = Object.keys(E.dia.rutas || {});
+    return ids.length === 1 ? Number(ids[0]) : null;
+  }
+  function casaHtml() {
+    const id = proDeLaLinea();
+    const r = id != null && E.dia.rutas && E.dia.rutas[id] && E.dia.rutas[id].regreso;
+    if (!r) return '';
+    return `<button type="button" class="ag-casa" data-casa="${id}">${ic('home')}<div><strong>Volver a casa</strong>
+      <span>${minTxt(r.min)}${r.km != null ? ' · ' + kmTxt(r.km) : ''} · llegas a eso de las ${esc(r.llegada_txt)}</span></div></button>`;
+  }
+  const esAndroid = /android/i.test(navigator.userAgent);
+  const esIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  function apps(destino) {
+    // destino: {lat, lng, direccion, nombre}
+    const hay = destino.lat != null && destino.lng != null;
+    const ll = hay ? `${destino.lat},${destino.lng}` : '';
+    const dir = destino.direccion || '';
+    const q = encodeURIComponent;
+    const gmaps = hay ? `https://www.google.com/maps/dir/?api=1&travelmode=two-wheeler&destination=${ll}`
+      : `https://www.google.com/maps/search/?api=1&query=${q(dir)}`;
+    const waze = hay ? `https://waze.com/ul?ll=${ll}&navigate=yes` : `https://waze.com/ul?q=${q(dir)}&navigate=yes`;
+    // Uber publica su enlace profundo con destino (abre la app o la web si no está instalada)
+    const uber = 'https://m.uber.com/ul/?action=setPickup&pickup=my_location'
+      + (hay ? `&dropoff[latitude]=${destino.lat}&dropoff[longitude]=${destino.lng}` : '')
+      + `&dropoff[nickname]=${q(destino.nombre || 'Destino')}&dropoff[formatted_address]=${q(dir)}`;
+    // DiDi no publica un enlace con destino: se copia la dirección y se abre la app para pegarla
+    const didi = esAndroid
+      ? 'intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=com.didiglobal.passenger;'
+        + `S.browser_fallback_url=${q('https://play.google.com/store/apps/details?id=com.didiglobal.passenger')};end`
+      : 'https://apps.apple.com/app/id1362398401';
+    // Android muestra "Abrir con…" (Maps, Waze y las demás apps que reciben direcciones)
+    const geo = hay ? `geo:${ll}?q=${ll}(${q(destino.nombre || dir || 'Destino')})` : `geo:0,0?q=${q(dir)}`;
+    return `<div class="ag-apps">
+      <a class="principal" href="${esc(gmaps)}" target="_blank" rel="noopener">${ic('nav')}Ir con Google Maps <small style="color:inherit;opacity:.75">(moto)</small></a>
+      <a href="${esc(waze)}" target="_blank" rel="noopener"><span class="app-logo" style="background:#33ccff;color:#05232e">W</span>Waze</a>
+      <a href="${esc(uber)}" target="_blank" rel="noopener"><span class="app-logo" style="background:#000;color:#fff;border:1px solid #333">U</span>Pedir Uber</a>
+      <a href="${esc(didi)}" data-didi="${esc(dir)}" ${esAndroid ? '' : 'target="_blank" rel="noopener"'}><span class="app-logo" style="background:#ff7a1a;color:#fff">D</span>Pedir DiDi</a>
+      ${esIOS ? `<button type="button" data-copiar-dir="${esc(dir)}">${ic('copy')}Copiar dirección</button>`
+        : `<a href="${esc(geo)}">${ic('share')}Abrir con…</a>`}
+    </div>
+    <p class="nota">En DiDi la dirección se copia sola: pégala como destino.${esAndroid ? ' «Abrir con…» te deja elegir cualquier app de mapas o de viajes que tengas.' : ''}</p>`;
+  }
+  async function copiar(texto) {
+    try { await navigator.clipboard.writeText(texto); return true; } catch (e) { return false; }
+  }
+  function enlazarApps(raiz) {
+    $$('[data-didi]', raiz).forEach((a) => a.addEventListener('click', () => {
+      if (a.dataset.didi) copiar(a.dataset.didi).then((ok) => ok && aviso('Dirección copiada: pégala en DiDi como destino'));
+    }));
+    $$('[data-copiar-dir]', raiz).forEach((b) => b.addEventListener('click', async () => {
+      aviso((await copiar(b.dataset.copiarDir)) ? 'Dirección copiada' : 'No se pudo copiar');
+    }));
+  }
+  function rutaHtml(c) {
+    const t = c.trayecto;
+    const margen = (E.dia.rutas && E.dia.rutas[c.profesional_id] && E.dia.rutas[c.profesional_id].margen) || 0;
+    const min = t ? t.min : (c.traslado_min || 20);
+    const google = t ? t.min_google : null;
+    let estado = '';
+    if (t && t.holgura != null && t.holgura < 0) estado = `<p class="alerta">Con este tiempo no alcanzas a llegar: te faltan ${-t.holgura} min desde la cita anterior.</p>`;
+    else if (t) estado = `<p>Sal a las <strong>${esc(t.salir_txt)}</strong> ${esc(t.desde_txt)}${margen ? ` (incluye ${margen} min para parquear y alistarte)` : ''}.</p>`;
+    return `<div class="ag-ruta" id="ag-ruta">
+      <h3>${ic('moto')}Cómo llegar</h3>
+      ${t && t.km != null ? `<p>${kmTxt(t.km)} ${esc(t.desde_txt)}${t.estimado ? ' · tiempo aproximado' : ''}</p>` : ''}
+      <div>
+        <div class="ag-tiempo">
+          <button type="button" data-tiempo="-5" aria-label="Menos 5 minutos">−</button>
+          <label><input type="number" inputmode="numeric" min="1" max="240" value="${min}" id="ag-min" aria-label="Minutos para llegar"><span>min</span></label>
+          <button type="button" data-tiempo="5" aria-label="Más 5 minutos">+</button>
+        </div>
+        <div class="ag-tiempo-pie"><span>Tiempo para llegar${google != null ? ` · Google: ${minTxt(google)}` : ''}</span>
+          <span><button type="button" id="ag-min-guardar" hidden>Guardar</button>${c.traslado_min ? ' <button type="button" id="ag-min-reset">Usar el de Google</button>' : ''}</span></div>
+      </div>
+      ${estado}
+      ${apps({ lat: c.lat, lng: c.lng, direccion: c.direccion, nombre: c.cliente })}
+    </div>`;
+  }
+  function enlazarRuta(c) {
+    const caja = $('#ag-ruta');
+    if (!caja) return;
+    enlazarApps(caja);
+    const input = $('#ag-min', caja), guardarB = $('#ag-min-guardar', caja);
+    const inicial = Number(input.value);
+    const cambio = () => { guardarB.hidden = Number(input.value) === inicial; };
+    $$('[data-tiempo]', caja).forEach((b) => b.addEventListener('click', () => {
+      input.value = Math.min(240, Math.max(1, (Number(input.value) || 0) + Number(b.dataset.tiempo)));
+      cambio();
+    }));
+    input.addEventListener('input', cambio);
+    const enviar = async (minutos) => {
+      const r = await api(`/api/agenda/citas/${c.id}/traslado`, { method: 'POST', body: JSON.stringify({ minutos }) });
+      if (!r.ok) { aviso(r.error || 'No se pudo guardar'); return; }
+      aviso(minutos ? `Listo: ${minutos} min para llegar` : 'Se usa el tiempo de Google');
+      await cargarDia(true);
+      abrirCita(c.id);
+    };
+    guardarB.addEventListener('click', () => enviar(Number(input.value)));
+    const reset = $('#ag-min-reset', caja);
+    if (reset) reset.addEventListener('click', () => enviar(null));
+  }
+  function abrirCasa(proId) {
+    const r = E.dia.rutas[proId].regreso;
+    abrirHoja('Fin del día', 'Volver a casa', `
+      <div class="ag-detalle"><div class="ag-detalle-fila">${ic('home')}<div><strong>${minTxt(r.min)}${r.km != null ? ' · ' + kmTxt(r.km) : ''}</strong>
+        <span>Desde la última cita · llegas a eso de las ${esc(r.llegada_txt)}${r.estimado ? ' (aprox.)' : ''}</span></div></div></div>
+      <div class="ag-ruta">${apps({ lat: r.lat, lng: r.lng, direccion: '', nombre: 'Casa' })}</div>`);
+    enlazarApps($('#ag-hoja-cuerpo'));
   }
 
   const horaCorta = (t) => esc(String(t || '').split(' ')[0]);
@@ -267,9 +392,9 @@
         <div class="ag-detalle-fila"><span class="avatar avatar-sm">${esc(c.iniciales)}</span><div><strong>${esc(c.cliente)}</strong><span>${c.telefono ? esc(c.telefono) : 'Sin teléfono'}</span></div>${estadoPill(c)}</div>
         <div class="ag-detalle-fila">${ic('scissors')}<div><strong>${esc(c.servicio)}</strong><span>${esc(c.duracion_txt)} · ${esc(c.precio_txt)}${c.promo ? ` (promo, antes ${esc(c.antes_txt)})` : ''}</span></div></div>
         <div class="ag-detalle-fila">${ic('clock')}<div><strong>${esc(c.hora_txt)} – ${esc(c.fin_txt)}</strong><span>${pro ? 'con ' + esc(pro.nombre) : ''}</span></div></div>
-        ${c.direccion ? `<div class="ag-detalle-fila">${ic('home')}<div><strong>${esc(c.direccion)}</strong><span>A domicilio${c.distancia_km != null ? ' · ' + String(c.distancia_km).replace('.', ',') + ' km de tu casa' : ''}${c.recargo_txt ? ' · recargo ' + esc(c.recargo_txt) : ''}${c.total_txt ? ' · total ' + esc(c.total_txt) : ''}</span></div>
-          <a class="boton boton-suave boton-chico" href="${esc(c.mapa)}" target="_blank" rel="noopener">${ic('route')}Mapa</a></div>` : ''}
+        ${c.direccion ? `<div class="ag-detalle-fila">${ic('home')}<div><strong>${esc(c.direccion)}</strong><span>A domicilio${c.distancia_km != null ? ' · ' + String(c.distancia_km).replace('.', ',') + ' km de tu casa' : ''}${c.recargo_txt ? ' · recargo ' + esc(c.recargo_txt) : ''}${c.total_txt ? ' · total ' + esc(c.total_txt) : ''}</span></div></div>` : ''}
       </div>
+      ${c.modalidad === 'domicilio' && c.direccion && activa ? rutaHtml(c) : ''}
       ${c.whatsapp ? `<div class="ag-contacto">
         ${activa && c.recordatorio ? `<a class="boton ag-boton-wa" href="${esc(c.recordatorio)}" target="_blank" rel="noopener">${ic('whatsapp')}Enviar recordatorio</a>` : `<a class="boton ag-boton-wa" href="https://wa.me/${esc(c.whatsapp)}" target="_blank" rel="noopener">${ic('whatsapp')}WhatsApp</a>`}
         <a class="boton boton-suave" href="tel:+${esc(c.whatsapp)}">${ic('phone')}Llamar</a>
@@ -279,6 +404,7 @@
         <button type="button" class="ag-estado" data-estado="no_asistio">${ic('user')}<span>No vino</span></button>
         <button type="button" class="ag-estado mal" data-estado="cancelado">${ic('ban')}<span>Cancelar</span></button>
       </div>` : `<button type="button" class="boton boton-suave ancho ag-deshacer" data-estado="confirmado">${ic('undo')}Volver a dejarla pendiente</button>`}`);
+    if (c.modalidad === 'domicilio' && c.direccion && activa) enlazarRuta(c);
     $$('[data-estado]', $('#ag-hoja-cuerpo')).forEach((b) => b.addEventListener('click', () => {
       const est = b.dataset.estado;
       if (est === 'cancelado' && b.dataset.seguro !== '1') {

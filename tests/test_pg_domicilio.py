@@ -230,6 +230,34 @@ with A.app.test_request_context('/agenda'):
 check('la agenda muestra recargo, total y distancia', items[0].get('recargo_txt') and items[0].get('total_txt') and items[0].get('distancia_km') is not None, items[0])
 check('el mapa de la agenda usa coordenadas y ruta en moto', 'travelmode=two-wheeler' in items[0]['mapa'] and '6.2' in items[0]['mapa'], items[0]['mapa'])
 
+# ── ruta del día en la agenda: de la casa a la 1.ª cita, de cita en cita (sin volver a casa) y regreso ──
+dia = cli.get(f'/api/agenda/dia?fecha={FECHA}').get_json()
+cs = [c for c in dia['citas'] if c['estado'] == 'confirmado']
+check('la agenda trae la ruta del día', dia['ok'] and PRO in [int(k) for k in dia['rutas']], dia.get('rutas'))
+t0, t1 = cs[0].get('trayecto'), cs[1].get('trayecto')
+ida = math.ceil(km_entre(CASA, LUGARES['cerca']) / 20 * 60)
+check('primera cita: trayecto desde la casa', t0 and t0['desde'] == 'casa' and abs(t0['min'] - ida) <= 1 and t0['salir_txt'], t0)
+check('segunda cita: trayecto desde la cita anterior (no desde la casa)', t1 and t1['desde'] == 'cita' and abs(t1['min'] - (viaje - 10)) <= 1, (t1, viaje))
+check('la segunda cita alcanza (holgura ≥ 0)', t1['holgura'] is not None and t1['holgura'] >= 0, t1)
+reg = dia['rutas'][str(PRO)].get('regreso') if str(PRO) in dia['rutas'] else dia['rutas'][PRO].get('regreso')
+check('al final, volver a casa desde la última cita', reg and abs(reg['min'] - km_entre(LUGARES['medio'], CASA) / 20 * 60) <= 1 and reg['mapa'], reg)
+check('la cita trae coordenadas para Waze/Uber', cs[1].get('lat') == LUGARES['medio']['lat'])
+# ajustar a mano el tiempo para llegar
+r = cli.post(f"/api/agenda/citas/{cs[1]['id']}/traslado", json={'minutos': 500}, headers=H)
+check('minutos fuera de rango se rechazan', r.status_code == 400)
+r = cli.post(f"/api/agenda/citas/{cs[1]['id']}/traslado", json={'minutos': 60}, headers=H)
+check('ajustar el tiempo para llegar', r.status_code == 200 and r.get_json()['minutos'] == 60)
+t1b = [c for c in cli.get(f'/api/agenda/dia?fecha={FECHA}').get_json()['citas'] if c['id'] == cs[1]['id']][0]['trayecto']
+check('la agenda usa el tiempo ajustado y avisa que no alcanza', t1b['min'] == 60 and t1b['editado'] and t1b['holgura'] < 0, t1b)
+# el tiempo ajustado también se respeta al ofrecer horas: 90 min para llegar a la cita de las 10:00
+check('antes del ajuste, las 8:00 en el mismo lugar están libres', '08:00' in horas(c1['lugar']))
+cli.post(f"/api/agenda/citas/{cs[0]['id']}/traslado", json={'minutos': 90}, headers=H)
+check('con 90 min para llegar a las 10:00, ya no se ofrece 8:00–9:00', '08:00' not in horas(c1['lugar']), horas(c1['lugar'])[:4])
+cli.post(f"/api/agenda/citas/{cs[0]['id']}/traslado", json={'minutos': None}, headers=H)
+cli.post(f"/api/agenda/citas/{cs[1]['id']}/traslado", json={'minutos': ''}, headers=H)
+check('vaciar el ajuste vuelve al tiempo de Google', '08:00' in horas(c1['lugar'])
+      and sql("SELECT traslado_min FROM citas WHERE id=%s", (cs[1]['id'],), uno=True)['traslado_min'] is None)
+
 # ── «ambos»: el cliente puede elegir el local (sin recargo) ──
 sql("UPDATE negocios SET direccion = 'Local Centro', latitud = %s, longitud = %s WHERE id = %s", (CASA['lat'], CASA['lng'], NEG))
 conf['atiende_local'] = True

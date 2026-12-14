@@ -267,6 +267,8 @@ def asegurar_slugs(forzar=False):
             cur.execute('ALTER TABLE citas ADD COLUMN IF NOT EXISTS lng_cliente DOUBLE PRECISION')
             cur.execute('ALTER TABLE citas ADD COLUMN IF NOT EXISTS recargo_domicilio NUMERIC(12, 2)')
             cur.execute('ALTER TABLE citas ADD COLUMN IF NOT EXISTS distancia_km NUMERIC(8, 2)')
+            # minutos que la profesional necesita para llegar a esa cita (si los ajustó a mano en la agenda)
+            cur.execute('ALTER TABLE citas ADD COLUMN IF NOT EXISTS traslado_min INTEGER')
             cur.execute('SELECT id, nombre, slug FROM negocios ORDER BY id')
             filas = cur.fetchall()
             usados = {f['slug'].lower() for f in filas if f['slug']}
@@ -733,7 +735,7 @@ def _citas_con_lugar(negocio, profesional_id, fecha):
     try:
         cur = conn.cursor(cursor_factory=RealDictCursor)
         cur.execute('''SELECT c.hora, COALESCE(c.duracion_minutos, s.duracion, 30) AS duracion, c.modalidad,
-                              c.lat_cliente, c.lng_cliente, c.estado
+                              c.lat_cliente, c.lng_cliente, c.estado, c.traslado_min
                        FROM citas c LEFT JOIN servicios s ON s.id = c.servicio_id
                        WHERE c.profesional_id = %s AND c.fecha = %s
                          AND c.estado IN ('confirmado', 'confirmada', 'pendiente', 'completado')''', (profesional_id, str(fecha)))
@@ -751,7 +753,7 @@ def _citas_con_lugar(negocio, profesional_id, fecha):
             lugar = negocio.get('punto_local')
         else:
             lugar = None
-        resultado.append({'inicio': ini, 'fin': ini + int(c['duracion'] or 30), 'lugar': lugar})
+        resultado.append({'inicio': ini, 'fin': ini + int(c['duracion'] or 30), 'lugar': lugar, 'traslado': c.get('traslado_min')})
     return resultado
 
 

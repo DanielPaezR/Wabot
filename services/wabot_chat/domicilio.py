@@ -361,7 +361,7 @@ def filtrar_por_desplazamiento(libres, duracion, citas_dia, destino, margen_min)
             ini = disponibilidad.a_minutos(hora)
             fin = ini + duracion
             ok = all(not (c['fin'] <= ini < c['fin'] + fijo) for c in citas_dia) and \
-                all(not (c['inicio'] - fijo < fin <= c['inicio']) for c in citas_dia)
+                all(not (c['inicio'] - max(fijo, (c.get('traslado') or 0) + margen_min) < fin <= c['inicio']) for c in citas_dia)
             if ok:
                 resultado.append(hora)
         return resultado
@@ -392,7 +392,80 @@ def filtrar_por_desplazamiento(libres, duracion, citas_dia, destino, margen_min)
         if ok and siguiente:
             viaje = (desde[(0, idx[_punto(siguiente['lugar'])])]['segundos'] / 60.0 if siguiente.get('lugar')
                      else TRASLADO_SIN_UBICACION)
+            if siguiente.get('traslado'):
+                viaje = max(viaje, siguiente['traslado'])     # ella dijo que necesita más tiempo para llegar ahí
             ok = fin + gap(viaje) <= siguiente['inicio']
         if ok:
             resultado.append(hora)
     return resultado
+
+
+# =============================================================================
+# Ruta del día (agenda de la profesional)
+# =============================================================================
+
+def ruta_del_dia(citas, base, local, margen_min):
+    """Trayectos encadenados de una profesional en un día: de su casa a la primera cita, de cada cita a la siguiente
+    (sin volver a casa) y, al final, de la última a casa.
+
+    ``citas``: en orden, cada una {'id', 'inicio', 'fin' (minutos), 'lugar' ({'lat','lng'} o None), 'traslado' (int o None),
+    'es_local' (bool)}. ``base``: la casa ({'lat','lng'}) o None. ``local``: el punto del local o None.
+    Devuelve ({id_cita: trayecto}, regreso) donde trayecto = {'desde', 'min', 'min_google', 'km', 'editado', 'estimado',
+    'salir_min', 'holgura'} y regreso = {'min', 'km', 'estimado'} o None."""
+    puntos = []
+    for c in citas:
+        if c.get('lugar'):
+            puntos.append(c['lugar'])
+    if base:
+        puntos.append(base)
+    unicos = []
+    for pt in puntos:
+        if _punto(pt) not in [_punto(u) for u in unicos]:
+            unicos.append(pt)
+    idx = {_punto(u): n for n, u in enumerate(unicos)}
+    matriz = trayectos(unicos, unicos) if len(unicos) > 1 else {}
+
+    def entre(a, b):
+        if not a or not b:
+            return None
+        if _punto(a) == _punto(b):
+            return {'segundos': 0, 'metros': 0, 'estimado': False}
+        return matriz.get((idx[_punto(a)], idx[_punto(b)]))
+
+    resultado = {}
+    anterior = None
+    for c in citas:
+        if anterior is None:
+            origen, desde = base, 'casa'
+        else:
+            origen, desde = anterior.get('lugar'), ('local' if anterior.get('es_local') else 'cita')
+        viaje = entre(origen, c.get('lugar'))
+        mismo_sitio = viaje is not None and viaje['segundos'] == 0
+        if mismo_sitio and not c.get('traslado'):
+            anterior = c
+            continue
+        sin_datos = (anterior is None and origen is None) or (c.get('es_local') and not c.get('lugar'))
+        if viaje is None and sin_datos and not c.get('traslado'):
+            anterior = c      # nada con qué calcular (p. ej. primera cita sin casa registrada)
+            continue
+        if viaje is not None:
+            min_google = int(math.ceil(viaje['segundos'] / 60.0))
+            km = round(viaje['metros'] / 1000.0, 1)
+            estimado = bool(viaje.get('estimado'))
+        else:
+            min_google, km, estimado = TRASLADO_SIN_UBICACION, None, True
+        usado = int(c['traslado']) if c.get('traslado') else min_google
+        t = {'desde': desde, 'min': usado, 'min_google': min_google, 'km': km, 'editado': bool(c.get('traslado')),
+             'estimado': estimado and not c.get('traslado'), 'salir_min': c['inicio'] - usado - margen_min, 'holgura': None}
+        if anterior is not None:
+            t['holgura'] = c['inicio'] - anterior['fin'] - usado - margen_min
+        resultado[c['id']] = t
+        anterior = c
+    regreso = None
+    if citas and base:
+        ultimo = citas[-1]
+        viaje = entre(ultimo.get('lugar'), base)
+        if viaje and viaje['segundos'] > 0:
+            regreso = {'min': int(math.ceil(viaje['segundos'] / 60.0)), 'km': round(viaje['metros'] / 1000.0, 1),
+                       'estimado': bool(viaje.get('estimado')), 'desde_min': ultimo['fin']}
+    return resultado, regreso
