@@ -107,6 +107,10 @@ app.register_blueprint(agenda.bp)
 import importar_negocio
 app.register_blueprint(importar_negocio.bp)
 
+# API para la plataforma Kyro: estado del producto y alta de negocios (Bearer KYRO_API_TOKEN)
+import kyro_api
+app.register_blueprint(kyro_api.bp)
+
 # Editor del perfil público del dueño (guardar: /negocio/perfil/guardar)
 import editor_perfil
 app.register_blueprint(editor_perfil.bp)

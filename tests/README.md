@@ -29,6 +29,7 @@ Si ya tienes una base local **vacía**: `python tests/run_all.py --pg-url postgr
 | `test_pg_agenda` | agenda del equipo: permisos, estados, huecos, bloqueos, notificaciones |
 | `test_pg_editor_perfil` | editor del perfil público del dueño: guardar sin borrar configuración, validaciones, traducciones; el admin ya no borra la configuración |
 | `test_pg_importar` | importar negocio desde un .zip (admin): validaciones, resumen, creación completa, reimportar sin duplicar, plantilla |
+| `test_pg_kyro_api` | API para Kyro (`/api/kyro/v1`): token obligatorio, estado con el contrato común, alta de negocios por JSON y fotos solo de hosts permitidos |
 | `test_pg_idiomas` | idiomas (es, en, nl, pap) y negocios a domicilio: textos, fechas, cookie, dirección, recordatorios en el idioma del cliente |
 | `test_pg_disponibilidad` | horarios libres (citas, almuerzo, bloqueos, recurrentes, hoy), API y herramienta de IA |
 | `test_pg_bloqueos` | duración de los bloqueos, solapamientos, bloquear sobre citas |
