@@ -283,6 +283,60 @@ j = r.get_json()
 check('sin Google se acepta la dirección escrita con el primer rango', r.status_code == 200 and '5.000' in j['cita']['recargo_txt'], j)
 os.environ['GOOGLE_MAPS_API_KEY'] = 'clave-falsa'
 
+# ── los tres modos se pueden activar y desactivar: ambos / solo tienda / solo domicilio ──
+import disponibilidad as DISP
+def horas_equipo(modalidad):
+    r = cli.get(f'/api/agenda/horarios?profesional_id={PRO}&servicio_id={SERV}&fecha={FECHA}&modalidad={modalidad}').get_json()
+    return [h['hora'] for h in r['horarios']]
+crudas = DISP.horarios_libres(NEG, PRO, FECHA, duracion=60)
+def nueva(**d):
+    base_d = {'profesional_id': PRO, 'servicio_id': SERV, 'fecha': FECHA, 'nombre': 'Cliente Agenda'}
+    base_d.update(d)
+    return cli.post('/api/agenda/citas', json=base_d, headers=H)
+def poner_modo(dom, local):
+    conf['a_domicilio'], conf['atiende_local'] = dom, local
+    sql("UPDATE negocios SET configuracion = %s WHERE id = %s", (json.dumps(conf), NEG))
+
+# ambos
+pagina = cli.get('/agenda').get_data(as_text=True)
+check('la agenda sabe que el negocio atiende en ambos sitios', '"modalidad": "ambos"' in pagina or '"modalidad":"ambos"' in pagina)
+hd = horas_equipo('domicilio')
+check('ambos: al agendar a domicilio desde la agenda se deja el trayecto', set(hd) <= set(crudas) and len(hd) < len(crudas), (hd, crudas))
+r = nueva(hora=hd[0], modalidad='domicilio')
+check('ambos: a domicilio sin dirección se rechaza', r.status_code == 400 and r.get_json()['campo'] == 'direccion')
+r = nueva(hora=hd[0], modalidad='local', direccion='esto se ignora')
+cl = sql("SELECT modalidad, direccion_cliente FROM citas WHERE id=%s", (r.get_json().get('id'),), uno=True)
+check('ambos: cita en el local queda marcada «local» y sin dirección', r.status_code == 200 and cl['modalidad'] == 'local' and not cl['direccion_cliente'], cl)
+
+# solo tienda
+poner_modo(False, True)
+N = P.negocio_por_id(NEG, publico=True)
+check('solo tienda: modalidad local, sin domicilio', N['modalidad'] == 'local' and not N['a_domicilio'])
+crudas = DISP.horarios_libres(NEG, PRO, FECHA, duracion=60)
+check('solo tienda: la agenda no descuenta trayectos', horas_equipo('domicilio') == crudas)
+pub_h = [h['hora'] for h in pub.get(f'/api/reserva/{NEG}/horarios?servicio_id={SERV}&fecha={FECHA}').get_json()['horarios']]
+check('solo tienda: la reserva en línea tampoco', pub_h == crudas, (pub_h, crudas))
+html = pub.get('/' + P.slug_de(NEG)).get_data(as_text=True)
+import re as _re
+check('solo tienda: el perfil no habla de domicilio ni pide dirección', '<strong>En el local y a domicilio</strong>' not in html and '<strong>A domicilio</strong>' not in html
+      and _re.search(r'"a_domicilio":\s*false', html) and _re.search(r'"modalidad":\s*"local"', html))
+r = nueva(hora=crudas[-1], direccion='Calle 1', modalidad='domicilio')
+cl = sql("SELECT modalidad, direccion_cliente FROM citas WHERE id=%s", (r.get_json().get('id'),), uno=True)
+check('solo tienda: una cita de la agenda nunca queda a domicilio', r.status_code == 200 and cl['modalidad'] != 'domicilio' and not cl['direccion_cliente'], cl)
+check('solo tienda: la agenda no calcula rutas', cli.get(f'/api/agenda/dia?fecha={FECHA}').get_json()['rutas'] == {})
+sql("DELETE FROM citas WHERE id=%s", (r.get_json()['id'],))
+
+# solo domicilio
+poner_modo(True, False)
+N = P.negocio_por_id(NEG, publico=True)
+check('solo domicilio', N['modalidad'] == 'domicilio')
+hd = horas_equipo('local')      # aunque pidan «local», en solo domicilio cuenta como domicilio
+r = nueva(hora=hd[-1], modalidad='local')
+check('solo domicilio: la agenda exige la dirección', r.status_code == 400 and r.get_json()['campo'] == 'direccion')
+r = nueva(hora=hd[-1], direccion='Calle Cerca 1')
+cl = sql("SELECT modalidad, direccion_cliente FROM citas WHERE id=%s", (r.get_json().get('id'),), uno=True)
+check('solo domicilio: la cita queda a domicilio con su dirección', r.status_code == 200 and cl['modalidad'] == 'domicilio' and cl['direccion_cliente'] == 'Calle Cerca 1', cl)
+
 # ── traducciones de la reserva ──
 import i18n
 faltan = [k for k in ('donde_te_atendemos', 'en_tu_casa', 'recargo_domicilio', 'fuera_de_zona', 'elige_de_lista', 'continuar', 'total')

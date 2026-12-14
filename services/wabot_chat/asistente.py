@@ -116,6 +116,9 @@ def _respuesta_reglas(negocio, pregunta):
         return {'respuesta': f"{estado['texto']}.\n" + '\n'.join(lineas)}
 
     if re.search(r'donde|direccion|ubica|llegar|queda|mapa|parqueadero|domicilio|where|address|location|come to|waar|adres|aan huis|unda|adres|cas', q):
+        if negocio.get('modalidad') == 'ambos' and negocio['direccion']:
+            return {'respuesta': _f('estamos_en', idioma, dir=negocio['direccion']) + ' ' + _f('domicilio', idioma, zona=negocio.get('zona') or ''),
+                    'reserva': {}}
         if negocio.get('a_domicilio'):
             return {'respuesta': _f('domicilio', idioma, zona=negocio.get('zona') or ''), 'reserva': {}}
         if negocio['direccion']:
@@ -194,7 +197,7 @@ Respondes dudas de clientes con calidez y MUY breve (1 a 3 frases, sin markdown,
 Responde SIEMPRE en el idioma en que te escribe el cliente (español, inglés, neerlandés o papiamento); si no se nota, usa {_NOMBRES_IDIOMA.get(negocio.get('idioma'), 'español')}.
 Hoy es {publico.DIAS_LARGOS[hoy.weekday()]} {hoy.isoformat()}, son las {ahora:%H:%M}. Próximos días: {proximos}.
 Estado ahora: {estado['texto']}.
-Dirección: {'servicio A DOMICILIO en ' + (negocio.get('zona') or '') + ' (el cliente escribe su dirección al reservar)' if negocio.get('a_domicilio') else (negocio['direccion'] or 'no registrada')}.
+Dirección: {(('local en ' + (negocio['direccion'] or 'dirección no registrada') + ' y también ') if negocio.get('modalidad') == 'ambos' else '') + 'servicio A DOMICILIO en ' + (negocio.get('zona') or '') + ' (el cliente escribe su dirección al reservar)' if negocio.get('a_domicilio') else (negocio['direccion'] or 'no registrada')}.
 Políticas: {'; '.join(f'{k}: {v}' for k, v in (negocio.get('politicas') or {}).items()) or 'no registradas'}.
 
 Servicios:
