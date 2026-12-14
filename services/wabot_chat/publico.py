@@ -882,6 +882,11 @@ def perfil_negocio(slug):
         # Los negocios de alquiler conservan su propio flujo (solicitud por días)
         return redirect(f"/cliente/{negocio['id']}?v=chat")
 
+    try:
+        import admin_metricas
+        admin_metricas.registrar_visita(negocio['id'])
+    except Exception as e:
+        print(f'⚠️ visita: {e}')
     servicios = _con_promos(negocio['id'], servicios_de(negocio['id']))
     profesionales = profesionales_de(negocio['id'])
     semana, estado = horario_semana(negocio['id'])
@@ -1188,6 +1193,8 @@ def api_reservar(negocio_id):
     finally:
         conn.close()
     _guardar_cliente(negocio_id, telefono, nombre)
+    import admin_metricas
+    admin_metricas.marcar_origen(cita_id, 'web')
     fecha_txt = fecha_larga(fecha)
     # Avisos al equipo: siempre en español y con el nombre del servicio tal como lo escribió el negocio
     servicio_es = next((s['nombre'] for s in _servicios_crudos(negocio_id) if s['id'] == servicio_id), servicio['nombre'])
