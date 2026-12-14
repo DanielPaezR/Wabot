@@ -150,11 +150,11 @@
         <label class="campo"><span>WhatsApp del negocio</span><input name="whatsapp" type="tel" inputmode="tel" value="{{ datos.whatsapp }}" placeholder="+297 641 2566">
           <small>Con código de país. Es el botón «WhatsApp» de tu perfil.</small></label>
         <div class="campo"><span>¿Dónde atiendes?</span>
-          <div class="segmento" id="modalidad">
-            <label><input type="radio" name="modalidad" value="local" {% if datos.modalidad == 'local' %}checked{% endif %}>En mi local<small>El cliente viene</small></label>
-            <label><input type="radio" name="modalidad" value="domicilio" {% if datos.modalidad == 'domicilio' %}checked{% endif %}>A domicilio<small>Voy donde el cliente</small></label>
-            <label><input type="radio" name="modalidad" value="ambos" {% if datos.modalidad == 'ambos' %}checked{% endif %}>Ambos<small>El cliente elige</small></label>
-          </div>
+          <label class="interruptor"><div><strong>Tengo local o tienda</strong><small>Los clientes vienen a tu local</small></div>
+            <input type="checkbox" id="tiene-local" {% if datos.modalidad != 'domicilio' %}checked{% endif %}></label>
+          <label class="interruptor"><div><strong>Atiendo a domicilio</strong><small>Vas a la casa del cliente (con recargo por distancia)</small></div>
+            <input type="checkbox" id="hace-domicilio" {% if datos.modalidad != 'local' %}checked{% endif %}></label>
+          <small id="modalidad-ayuda"></small>
         </div>
         <label class="campo" id="campo-direccion"><span>Dirección del local</span><input name="direccion" maxlength="200" value="{{ datos.direccion }}" placeholder="Calle, número, barrio, ciudad">
           <small>Se muestra en tu perfil y en el botón «Cómo llegar».</small></label>
@@ -345,13 +345,22 @@
   $$('#idiomas input').forEach((i) => i.addEventListener('change', () => { pintarTraducciones(); pintarIdiomasVista(); marcar(); }));
 
   // ── a domicilio ──
-  const modalidad = () => (form.querySelector('[name="modalidad"]:checked') || {}).value || 'local';
-  const ubicacion = () => {
+  const modalidad = () => {
+    const local = $('#tiene-local').checked, dom = $('#hace-domicilio').checked;
+    return local && dom ? 'ambos' : dom ? 'domicilio' : 'local';
+  };
+  const ubicacion = (e) => {
+    // al menos una de las dos: si apaga ambas, se vuelve a encender la otra
+    if (!$('#tiene-local').checked && !$('#hace-domicilio').checked) {
+      (e && e.target && e.target.id === 'tiene-local' ? $('#hace-domicilio') : $('#tiene-local')).checked = true;
+    }
     const m = modalidad();
+    $('#modalidad-ayuda').textContent = { local: 'Solo en tu local.', domicilio: 'Solo a domicilio: tu perfil no muestra dirección de local.',
+      ambos: 'El cliente elige al reservar: en tu local o en su casa.' }[m];
     $('#caja-dom').style.display = m === 'local' ? 'none' : '';
     $('#campo-direccion').style.display = m === 'domicilio' ? 'none' : '';
   };
-  $$('[name="modalidad"]').forEach((r) => r.addEventListener('change', ubicacion));
+  ['#tiene-local', '#hace-domicilio'].forEach((id) => $(id).addEventListener('change', ubicacion));
   ubicacion();
   let base = { ...D.dom.base };
   form.elements.base_direccion.addEventListener('input', () => {

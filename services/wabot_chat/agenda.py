@@ -214,7 +214,7 @@ def _citas_rango(negocio_id, desde, hasta, profesional_ids):
         cur = conn.cursor(cursor_factory=RealDictCursor)
         cur.execute('''
             SELECT c.id, c.fecha, c.hora, c.estado, c.cliente_nombre, c.cliente_telefono, c.profesional_id, c.direccion_cliente,
-                   c.idioma_cliente, c.modalidad, c.lat_cliente, c.lng_cliente, c.recargo_domicilio, c.distancia_km, c.precio_promo,
+                   c.idioma_cliente, c.modalidad, c.lat_cliente, c.lng_cliente, c.recargo_domicilio, c.distancia_km, c.precio_promo, c.traslado_min,
                    (c.created_at IS NOT NULL AND now() - c.created_at < interval '3 hours') AS reciente,
                    COALESCE(c.duracion_minutos, s.duracion, 30) AS duracion,
                    s.nombre AS servicio, s.precio, COALESCE(s.moneda, 'COP') AS moneda, p.nombre AS profesional
@@ -261,6 +261,10 @@ def _formatear(negocio, c):
         item['precio'] = float(c['precio_promo'])
         item['precio_txt'] = publico.formatear_precio(c['precio_promo'], c['moneda'])
         item['promo'] = True
+    if c.get('lat_cliente') is not None and c.get('lng_cliente') is not None:
+        item['lat'], item['lng'] = float(c['lat_cliente']), float(c['lng_cliente'])
+    if c.get('traslado_min'):
+        item['traslado_min'] = int(c['traslado_min'])
     if c.get('direccion_cliente'):
         item['direccion'] = c['direccion_cliente']
         if c.get('lat_cliente') is not None and c.get('lng_cliente') is not None:
@@ -345,6 +349,8 @@ def api_dia():
                        'siguiente': {'hora_txt': siguiente['hora_txt'], 'cliente': siguiente['cliente']} if siguiente else None,
                        'citas': len([c for c in mias if c['estado'] != 'cancelado'])})
 
+    rutas = _rutas(negocio, citas, pros) if negocio.get('a_domicilio') else {}
+
     activas = [c for c in citas if c['estado'] in ('confirmado', 'completado')]
     moneda = publico.moneda_negocio(q['negocio_id'])
     resumen = {
@@ -366,8 +372,78 @@ def api_dia():
         'horario': {'abierto': bool(horario and horario.get('activo')),
                     'txt': (f"{publico.hora_12(horario['hora_inicio'])} – {publico.hora_12(horario['hora_fin'])}"
                             if horario and horario.get('activo') else 'Cerrado')},
-        'citas': citas, 'huecos': huecos, 'equipo': equipo, 'resumen': resumen, 'proxima': proxima,
+        'citas': citas, 'huecos': huecos, 'equipo': equipo, 'resumen': resumen, 'proxima': proxima, 'rutas': rutas,
     })
+
+
+def _punto_cita(negocio, c):
+    if c.get('lat') is not None:
+        return {'lat': c['lat'], 'lng': c['lng']}
+    if c.get('modalidad') == 'local':
+        return negocio.get('punto_local')
+    return None
+
+
+def _rutas(negocio, citas, pros):
+    """Por profesional: cuánto se demora de una cita a la siguiente (sin pasar por la casa) y el regreso a casa.
+    Cada cita recibe 'trayecto'; se devuelve {pro_id: {'regreso': {...}, 'casa': {...}}}."""
+    base = negocio['dom'].get('base')
+    margen = negocio['dom']['margen']
+    salida = {}
+    for p in pros:
+        mias = [c for c in citas if c['profesional_id'] == p['id'] and c['estado'] in ('confirmado', 'completado')]
+        if not any(c.get('modalidad') == 'domicilio' for c in mias):
+            continue
+        lista = [{'id': c['id'], 'inicio': c['inicio_min'], 'fin': c['inicio_min'] + c['duracion'], 'lugar': _punto_cita(negocio, c),
+                  'traslado': c.get('traslado_min'), 'es_local': c.get('modalidad') != 'domicilio'} for c in mias]
+        try:
+            tramos, regreso = domicilio.ruta_del_dia(lista, {'lat': base['lat'], 'lng': base['lng']} if base else None,
+                                                     negocio.get('punto_local'), margen)
+        except Exception as e:
+            print(f'⚠️ [agenda] no se pudo calcular la ruta del día: {type(e).__name__}: {e}')
+            continue
+        for c in mias:
+            t = tramos.get(c['id'])
+            if t:
+                t['salir_txt'] = publico.hora_12(disponibilidad.a_hhmm(max(t['salir_min'], 0)))
+                t['desde_txt'] = {'casa': 'desde tu casa', 'cita': 'desde la cita anterior', 'local': 'desde el local'}[t['desde']]
+                c['trayecto'] = t
+        info = {'margen': margen}
+        if regreso and base:
+            regreso['llegada_txt'] = publico.hora_12(disponibilidad.a_hhmm(min(regreso['desde_min'] + regreso['min'], 24 * 60 - 1)))
+            regreso['mapa'] = 'https://www.google.com/maps/dir/?api=1&travelmode=two-wheeler&destination=%s,%s' % (base['lat'], base['lng'])
+            regreso['lat'], regreso['lng'] = base['lat'], base['lng']
+            info['regreso'] = regreso
+        salida[p['id']] = info
+    return salida
+
+
+@bp.route('/api/agenda/citas/<int:cita_id>/traslado', methods=['POST'])
+def api_traslado(cita_id):
+    """La profesional ajusta cuántos minutos necesita para llegar a esa cita (vacío = volver al cálculo de Google).
+    Ese tiempo también se respeta al ofrecer horas a nuevos clientes."""
+    q = _quien()
+    cita = _cita_del_negocio(q, cita_id)
+    if not cita or cita['estado'] == 'bloqueado':
+        return jsonify({'ok': False, 'error': 'Cita no encontrada'}), 404
+    valor = (request.get_json(silent=True) or {}).get('minutos')
+    if valor in (None, ''):
+        minutos = None
+    else:
+        try:
+            minutos = int(valor)
+        except (TypeError, ValueError):
+            return jsonify({'ok': False, 'error': 'Minutos inválidos'}), 400
+        if not 1 <= minutos <= 240:
+            return jsonify({'ok': False, 'error': 'Escribe entre 1 y 240 minutos'}), 400
+    conn = db.get_db_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute('UPDATE citas SET traslado_min = %s WHERE id = %s', (minutos, cita_id))
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'ok': True, 'minutos': minutos})
 
 
 @bp.route('/api/agenda/semana')
