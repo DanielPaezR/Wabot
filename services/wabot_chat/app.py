@@ -112,6 +112,19 @@ import editor_perfil
 app.register_blueprint(editor_perfil.bp)
 import marketing
 app.register_blueprint(marketing.bp)
+import admin_metricas
+try:
+    admin_metricas.asegurar()        # origen de cada cita, visitas al perfil y última actividad del equipo
+except Exception as e:
+    print(f"⚠️ No se pudieron preparar las métricas: {e}")
+
+
+@app.before_request
+def anotar_actividad():
+    try:
+        admin_metricas.registrar_actividad()
+    except Exception as e:
+        print(f"⚠️ actividad: {e}")
 try:
     marketing.asegurar_tabla()       # promociones del negocio y columnas de promoción en citas
 except Exception as _e:
@@ -1674,18 +1687,13 @@ def profesional_cancelar_cita(cita_id):
 @app.route('/admin')
 @role_required(['superadmin'])
 def admin_dashboard():
-    """Panel principal de administración"""
-    negocios = db.obtener_todos_negocios()
-    total_negocios = len(negocios)
-    negocios_activos = sum(1 for n in negocios if n['activo'])
-    
-    usuarios_recientes = db.obtener_usuarios_todos()[:8]
-    
-    return render_template('admin/dashboard.html', 
-                         negocios=negocios,
-                         total_negocios=total_negocios,
-                         negocios_activos=negocios_activos,
-                         usuarios_recientes=usuarios_recientes)
+    """Inicio del súper admin: quién está usando la app, métricas de uso y avisos."""
+    import admin_metricas
+    import monitoreo
+    dias = request.args.get('dias', type=int)
+    dias = dias if dias in (7, 30, 90) else 30
+    estado, _ = monitoreo.salud(completo=True)
+    return render_template('admin/inicio.html', r=admin_metricas.resumen(dias), estado=estado)
 
 @app.route('/admin/negocios')
 @role_required(['superadmin'])
@@ -6303,55 +6311,6 @@ def obtener_profesionales(negocio_id):
             'error': str(e)
         })
     
-# ==================== PANEL DE ADMINISTRACIÓN SUPER ADMIN ====================
-@app.route('/admin/panel')
-@login_required
-def admin_panel():
-    """Panel de administración - Solo super admin"""
-    # Verificar si es super admin
-    if session.get('usuario_rol') != 'superadmin':
-        return redirect(url_for('profesional_dashboard'))
-    
-    # Obtener estadísticas del sistema
-    conn = get_db_connection()
-    cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-    
-    # Contar tablas
-    cur.execute("""
-        SELECT COUNT(*) as total_tablas 
-        FROM information_schema.tables 
-        WHERE table_schema = 'public'
-    """)
-    stats = cur.fetchone()
-    
-    # Obtener lista de tablas
-    cur.execute("""
-        SELECT table_name, 
-               (SELECT COUNT(*) FROM information_schema.columns 
-                WHERE table_name = t.table_name) as columnas
-        FROM information_schema.tables t
-        WHERE table_schema = 'public'
-        ORDER BY table_name
-    """)
-    tablas = cur.fetchall()
-    
-    # Verificar si existen las tablas importantes
-    cur.execute("""
-        SELECT table_name 
-        FROM information_schema.tables 
-        WHERE table_schema = 'public' 
-        AND table_name IN ('imagenes_profesionales', 'profesionales', 'calificaciones_profesional')
-    """)
-    tablas_importantes = [t[0] for t in cur.fetchall()]
-    
-    cur.close()
-    
-    return render_template('admin_panel.html',
-                         stats=stats,
-                         tablas=tablas,
-                         tablas_importantes=tablas_importantes,
-                         csrf_token=session.get('csrf_token'))
-
 # ==================== FUNCIONES PARA MANEJAR IMÁGENES ====================
 
 # Configuración para subir imágenes
@@ -6866,111 +6825,6 @@ def eliminar_imagen(imagen_id):
     except Exception as e:
         print(f"Error eliminando imagen: {str(e)}")
         return jsonify({'success': False, 'message': 'Error al eliminar imagen'}), 500
-
-@app.route('/admin/check-system')
-@login_required
-def check_system():
-    """Verificar estado del sistema"""
-    try:
-        issues = []
-        
-        conn = get_db_connection()
-        cur = conn.cursor()
-        
-        # Verificar tablas importantes
-        tablas_importantes = ['profesionales', 'imagenes_profesionales', 'calificaciones_profesional']
-        
-        for tabla in tablas_importantes:
-            cur.execute("""
-                SELECT EXISTS (
-                    SELECT FROM information_schema.tables 
-                    WHERE table_schema = 'public' 
-                    AND table_name = %s
-                )
-            """, (tabla,))
-            
-            if not cur.fetchone()[0]:
-                issues.append(f"Tabla '{tabla}' no existe")
-        
-        # Verificar directorio de uploads
-        upload_dir = os.path.join(UPLOAD_FOLDER, 'profesionales')
-        if not os.path.exists(upload_dir):
-            os.makedirs(upload_dir, exist_ok=True)
-            issues.append(f"Directorio de uploads creado: {upload_dir}")
-        
-        cur.close()
-        
-        return jsonify({
-            'status': 'ok' if not issues else 'warning',
-            'issues': issues,
-            'timestamp': datetime.now().isoformat()
-        })
-        
-    except Exception as e:
-        return jsonify({
-            'status': 'error',
-            'message': str(e)
-        }), 500
-
-    
-@app.route('/admin/ver-tablas')
-@login_required
-def ver_tablas():
-    """Ver todas las tablas en la base de datos (simplificado)"""
-    try:
-        # Solo super admin
-        if session.get('usuario_rol') != 'superadmin':
-            return jsonify({'success': False, 'message': 'No autorizado'}), 403
-
-        conn = get_db_connection()
-        cur = conn.cursor()
-
-        # Obtener todas las tablas
-        cur.execute("""
-            SELECT table_name
-            FROM information_schema.tables 
-            WHERE table_schema = 'public'
-            ORDER BY table_name
-        """)
-        
-        tables = [row[0] for row in cur.fetchall()]
-        
-        # Obtener columnas de las tablas principales
-        tables_with_info = []
-        for table in tables:
-            if table in ['profesionales', 'negocios', 'usuarios', 'citas', 'imagenes_profesionales']:
-                cur.execute("""
-                    SELECT column_name, data_type
-                    FROM information_schema.columns
-                    WHERE table_name = %s
-                    ORDER BY ordinal_position
-                """, (table,))
-                
-                columns = cur.fetchall()
-                tables_with_info.append({
-                    'name': table,
-                    'columns': [{'name': col[0], 'type': col[1]} for col in columns],
-                    'column_count': len(columns)
-                })
-            else:
-                tables_with_info.append({
-                    'name': table,
-                    'columns': [],
-                    'column_count': 0
-                })
-        
-        cur.close()
-        
-        return jsonify({
-            'success': True,
-            'tables': tables_with_info,
-            'total_tables': len(tables_with_info),
-            'important_tables': ['profesionales', 'negocios', 'usuarios', 'citas', 'imagenes_profesionales']
-        })
-        
-    except Exception as e:
-        print(f"Error viendo tablas: {str(e)}")
-        return jsonify({'success': False, 'message': str(e)}), 500
 
 # =============================================================================
 # EDITOR VISUAL DEL NEGOCIO (WYSIWYG)

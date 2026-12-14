@@ -590,6 +590,8 @@ def api_nueva_cita():
     cita_id = db.agregar_cita(q['negocio_id'], pro['id'], telefono, fecha, hora, servicio['id'], nombre)
     if not cita_id:
         return jsonify({'ok': False, 'error': 'Ese horario se cruza con otra cita o un bloqueo'}), 409
+    import admin_metricas
+    admin_metricas.marcar_origen(cita_id, 'agenda')
     if modalidad == 'local' and negocio['a_domicilio']:
         # en un negocio que también va a domicilio, la cita en el local queda marcada (para los trayectos)
         conn = db.get_db_connection()

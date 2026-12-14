@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="es" data-bs-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0a0a0d">
+    <title>Inicio - Wabot Admin</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/wabot-ui.css') }}?v=3">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/wabot-panel.css') }}?v=3">
+    <style>
+        /* series de la gráfica (paleta categórica validada, pasos para fondo oscuro y claro) */
+        .ad { --s1: #338ced; --s2: #e76624; --s3: #00a888; }
+        :root[data-theme="light"] .ad { --s1: #257de0; --s2: #f47230; --s3: #00b894; }
+
+        .ad { max-width: 1180px; margin: 0 auto; padding: 22px 20px 70px; }
+        .ad h2 { font-family: var(--wb-display); font-size: 1.25rem; font-weight: 600; margin: 0; }
+        .ad-cab { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 4px 0 18px; }
+        .ad-cab p { margin: 2px 0 0; color: var(--wb-text-3); font-size: 0.88rem; }
+        .ad-periodo { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--wb-surface); border: 1px solid var(--wb-line); }
+        .ad-periodo a { padding: 7px 14px; border-radius: 999px; color: var(--wb-text-2); font-size: 0.85rem; font-weight: 600; text-decoration: none; }
+        .ad-periodo a.on { background: var(--wb-accent); color: var(--wb-accent-ink); }
+
+        .ad-acciones { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
+        .ad-acciones a { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--wb-line-strong);
+            color: var(--wb-text); font-weight: 600; font-size: 0.88rem; text-decoration: none; background: var(--wb-surface); }
+        .ad-acciones a:hover { background: var(--wb-surface-2); }
+        .ad-acciones a.prim { background: var(--wb-accent); color: var(--wb-accent-ink); border-color: transparent; }
+
+        .ad-alertas { display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; margin-bottom: 22px; }
+        .ad-alertas > .ad-alerta { box-sizing: border-box; width: 100%; max-width: 100%; margin: 0; }
+        .ad-alerta { display: flex; gap: 12px; align-items: flex-start; padding: 12px 16px; border-radius: var(--wb-r); border: 1px solid var(--wb-warn-line);
+            background: var(--wb-warn-soft); color: var(--wb-text); font-size: 0.9rem; text-align: left; width: 100%; cursor: pointer; font: inherit; }
+        .ad-alerta.mal { border-color: var(--wb-bad-line); background: var(--wb-bad-soft); }
+        .ad-alerta.info { border-color: var(--wb-info-line); background: var(--wb-info-soft); }
+        .ad-alerta b { display: block; font-weight: 600; }
+        .ad-alerta span { color: var(--wb-text-2); font-size: 0.84rem; }
+        .ad-alerta i { font-style: normal; font-size: 1.05rem; line-height: 1.3; }
+
+        .ad-kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin-bottom: 26px; }
+        .ad-kpi { background: var(--wb-surface); border: 1px solid var(--wb-line); border-radius: var(--wb-r); padding: 16px 18px; display: grid; gap: 4px; align-content: start; }
+        .ad-kpi small { color: var(--wb-text-3); font-size: 0.78rem; font-weight: 600; letter-spacing: 0.02em; }
+        .ad-kpi strong { font-size: 1.7rem; font-weight: 700; color: var(--wb-text); font-variant-numeric: tabular-nums; line-height: 1.15; }
+        .ad-kpi strong em { font-style: normal; font-size: 0.95rem; color: var(--wb-text-3); font-weight: 600; }
+        .ad-kpi span { color: var(--wb-text-2); font-size: 0.8rem; }
+        .ad-var { font-weight: 700; }
+        .ad-var.sube { color: var(--wb-ok-text); } .ad-var.baja { color: var(--wb-bad-text); }
+
+        .ad-caja { background: var(--wb-surface); border: 1px solid var(--wb-line); border-radius: var(--wb-r-lg); padding: 18px 20px; margin-bottom: 26px; }
+        .ad-caja-cab { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+        .ad-leyenda { display: flex; gap: 14px; flex-wrap: wrap; font-size: 0.82rem; color: var(--wb-text-2); }
+        .ad-leyenda span { display: inline-flex; align-items: center; gap: 6px; }
+        .ad-leyenda i { width: 10px; height: 10px; border-radius: 3px; }
+        .ad-graf { position: relative; }
+        .ad-graf svg { display: block; width: 100%; height: 230px; overflow: visible; }
+        .ad-graf .eje { fill: var(--wb-text-3); font-size: 11px; font-family: var(--wb-font); }
+        .ad-graf .rejilla { stroke: var(--wb-line); stroke-width: 1; }
+        .ad-graf .col:hover rect.seg { opacity: .85; }
+        .ad-tip { position: absolute; pointer-events: none; background: var(--wb-surface-3); border: 1px solid var(--wb-line-strong); border-radius: 10px;
+            padding: 8px 10px; font-size: 0.8rem; color: var(--wb-text); box-shadow: var(--wb-shadow); white-space: nowrap; transform: translate(-50%, -100%); display: none; z-index: 3; }
+        .ad-tip b { display: block; margin-bottom: 3px; }
+        .ad-tip div { display: flex; align-items: center; gap: 6px; color: var(--wb-text-2); }
+        .ad-tip i { width: 8px; height: 8px; border-radius: 2px; }
+        .ad-tabla-datos summary { cursor: pointer; color: var(--wb-text-3); font-size: 0.82rem; margin-top: 10px; }
+        .ad-tabla-datos table { margin-top: 8px; font-size: 0.82rem; border-collapse: collapse; }
+        .ad-tabla-datos td, .ad-tabla-datos th { padding: 4px 12px 4px 0; text-align: right; font-variant-numeric: tabular-nums; }
+        .ad-tabla-datos th:first-child, .ad-tabla-datos td:first-child { text-align: left; }
+
+        .ad-filtros { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+        .ad-filtros button { height: 34px; padding: 0 13px; border-radius: 999px; border: 1px solid var(--wb-line-strong); background: transparent;
+            color: var(--wb-text-2); font-weight: 600; font-size: 0.82rem; cursor: pointer; }
+        .ad-filtros button.on { background: var(--wb-accent-soft); border-color: var(--wb-accent); color: var(--wb-text); }
+        .ad-filtros input { margin-left: auto; height: 36px; min-width: 200px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--wb-line-strong);
+            background: var(--wb-surface-2); color: var(--wb-text); font: inherit; font-size: 0.88rem; }
+        .ad-neg { width: 100%; border-collapse: collapse; }
+        .ad-neg th { text-align: left; color: var(--wb-text-3); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600;
+            padding: 8px 10px; border-bottom: 1px solid var(--wb-line); white-space: nowrap; }
+        .ad-neg td { padding: 11px 10px; border-bottom: 1px solid var(--wb-line); font-size: 0.88rem; vertical-align: middle; }
+        .ad-neg td.num, .ad-neg th.num { text-align: right; font-variant-numeric: tabular-nums; }
+        .ad-neg tr:last-child td { border-bottom: 0; }
+        .ad-neg .nom b { display: block; font-weight: 600; }
+        .ad-neg .nom small { color: var(--wb-text-3); }
+        .ad-neg .falta { display: block; color: var(--wb-warn-text); font-size: 0.76rem; margin-top: 2px; }
+        .ad-pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; font-size: 0.74rem; font-weight: 700; white-space: nowrap; }
+        .ad-pill::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+        .ad-pill.activo { background: var(--wb-ok-soft); color: var(--wb-ok-text); }
+        .ad-pill.bajando { background: var(--wb-warn-soft); color: var(--wb-warn-text); }
+        .ad-pill.inactivo { background: var(--wb-bad-soft); color: var(--wb-bad-text); }
+        .ad-pill.nuevo { background: var(--wb-info-soft); color: var(--wb-info-text); }
+        .ad-pill.apagado { background: var(--wb-surface-3); color: var(--wb-text-3); }
+        .ad-neg .acc { white-space: nowrap; text-align: right; }
+        .ad-neg .acc a { color: var(--wb-accent); font-weight: 600; font-size: 0.82rem; text-decoration: none; margin-left: 10px; }
+        .ad-neg .tenue { color: var(--wb-text-3); }
+        .ad-vacio { padding: 26px; text-align: center; color: var(--wb-text-3); }
+        .ad-nota { color: var(--wb-text-3); font-size: 0.8rem; margin-top: 10px; }
+
+        @media (max-width: 820px) {
+            .ad-neg thead { display: none; }
+            .ad-neg, .ad-neg tbody, .ad-neg tr, .ad-neg td { display: block; width: 100%; }
+            .ad-neg tr { padding: 12px 0; border-bottom: 1px solid var(--wb-line); display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; }
+            .ad-neg td { border: 0; padding: 0; }
+            .ad-neg td.num { text-align: left; }
+            .ad-neg td[data-t]::before { content: attr(data-t) ' '; color: var(--wb-text-3); font-size: 0.78rem; }
+            .ad-neg td.uso, .ad-neg td.acc { text-align: right; }
+            .ad-neg td.cols { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--wb-text-2); font-size: 0.82rem; }
+            .ad-filtros input { margin-left: 0; width: 100%; }
+            .ad { padding: 16px 16px 60px; }
+        }
+        @media (min-width: 821px) { .ad-neg td.cols { display: none; } }
+    </style>
+</head>
+<body class="wb-panel">
+    {% from '_panel_header.html' import panel_header with context %}
+    {{ panel_header('admin', 'dashboard', 'Inicio') }}
+    {% set k = r.kpi %}
+    {% macro var(v) %}{% if v is not none %}<span class="ad-var {{ 'sube' if v > 0 else ('baja' if v < 0 else '') }}">{{ '+' if v > 0 else '' }}{{ v }} %</span> vs. {{ r.dias }} días antes{% else %}sin datos del periodo anterior{% endif %}{% endmacro %}
+
+    <main class="ad">
+        {% with messages = get_flashed_messages(with_categories=true) %}{% for category, message in messages %}
+            <div class="ad-alerta {{ 'mal' if category == 'error' else 'info' }}" style="margin-bottom:14px;cursor:default">{{ message }}</div>
+        {% endfor %}{% endwith %}
+
+        <div class="ad-cab">
+            <div>
+                <h2>¿Cómo va Wabot?</h2>
+                <p>Del {{ r.desde.strftime('%d/%m/%Y') }} al {{ r.hoy.strftime('%d/%m/%Y') }}</p>
+            </div>
+            <nav class="ad-periodo" aria-label="Periodo">
+                {% for d in (7, 30, 90) %}<a href="?dias={{ d }}" class="{{ 'on' if r.dias == d else '' }}">{{ d }} días</a>{% endfor %}
+            </nav>
+        </div>
+
+        <div class="ad-acciones">
+            <a class="prim" href="{{ url_for('importar.pantalla') }}">＋ Importar negocio</a>
+            <a href="{{ url_for('admin_nuevo_negocio') }}">Crear negocio a mano</a>
+            <a href="{{ url_for('admin_usuarios') }}">Usuarios</a>
+            <a href="{{ url_for('admin_plantillas') }}">Plantillas de mensajes</a>
+            <a href="{{ url_for('admin_errores') }}">{% if estado.estado == 'ok' %}✓ Sistema bien{% else %}⚠ Estado del sistema{% endif %}</a>
+        </div>
+
+        {% if r.alertas or estado.problemas %}
+        <section class="ad-alertas" aria-label="Necesitan atención">
+            {% for p in estado.problemas or [] %}
+                <a class="ad-alerta mal" href="{{ url_for('admin_errores') }}" style="text-decoration:none"><i>⚠</i><div><b>{{ p|capitalize }}</b><span>Ver el estado del sistema</span></div></a>
+            {% endfor %}
+            {% for a in r.alertas %}
+                {% if a.enlace %}
+                <a class="ad-alerta {{ a.nivel }}" href="{{ url_for('admin_errores') }}" style="text-decoration:none"><i>{{ '⚠' if a.nivel == 'mal' else '•' }}</i><div><b>{{ a.txt }}</b><span>{{ a.detalle }}</span></div></a>
+                {% else %}
+                <button type="button" class="ad-alerta {{ a.nivel }}" data-ir-filtro="{{ a.filtro }}"><i>{{ 'ℹ' if a.nivel == 'info' else '•' }}</i><div><b>{{ a.txt }}</b><span>{{ a.detalle }}</span></div></button>
+                {% endif %}
+            {% endfor %}
+        </section>
+        {% endif %}
+
+        <section class="ad-kpis" aria-label="Resumen del periodo">
+            <div class="ad-kpi"><small>NEGOCIOS USÁNDOLO</small><strong>{{ k.usando }} <em>de {{ k.activos }}</em></strong><span>Con actividad en los últimos 7 días</span></div>
+            <div class="ad-kpi"><small>CITAS RESERVADAS</small><strong>{{ k.citas }}</strong><span>{{ var(k.citas_var) }}</span></div>
+            <div class="ad-kpi"><small>RESERVADAS EN LÍNEA</small><strong>{{ k.web_pct if k.web_pct is not none else '—' }}<em>{% if k.web_pct is not none %} %{% endif %}</em></strong><span>El resto las agenda el equipo o llegan por chat</span></div>
+            <div class="ad-kpi"><small>CITAS ATENDIDAS</small><strong>{{ k.atendidas }}</strong><span>{{ var(k.atendidas_var) }}{% if k.canceladas %} · {{ k.canceladas }} canceladas{% endif %}</span></div>
+            <div class="ad-kpi"><small>CLIENTES QUE RESERVARON</small><strong>{{ k.clientes }}</strong><span>{{ var(k.clientes_var) }}</span></div>
+            <div class="ad-kpi"><small>VISITAS A LOS PERFILES</small><strong>{{ k.visitas }}</strong><span>{% if k.conversion is not none %}{{ k.conversion }} % terminó en reserva{% else %}Se cuentan desde hoy{% endif %}</span></div>
+            <div class="ad-kpi"><small>MENSAJES AL ASISTENTE</small><strong>{{ k.mensajes }}</strong><span>Preguntas de clientes por chat</span></div>
+            <div class="ad-kpi"><small>EQUIPO QUE ENTRÓ</small><strong>{{ k.equipo }}</strong><span>Dueños y profesionales · {{ k.push }} con avisos al celular</span></div>
+        </section>
+
+        <section class="ad-caja">
+            <div class="ad-caja-cab">
+                <h2>Citas reservadas por día</h2>
+                <div class="ad-leyenda">{% for s in r.grafica.series %}<span><i style="background:var(--s{{ loop.index }})"></i>{{ s.nombre }}</span>{% endfor %}</div>
+            </div>
+            <div class="ad-graf" id="graf"><svg id="graf-svg" role="img" aria-label="Citas reservadas por día, por origen"></svg><div class="ad-tip" id="graf-tip"></div></div>
+            <details class="ad-tabla-datos"><summary>Ver como tabla</summary>
+                <table><thead><tr><th>Día</th>{% for s in r.grafica.series %}<th>{{ s.nombre }}</th>{% endfor %}<th>Total</th></tr></thead><tbody>
+                {% for d in r.grafica.dias %}{% set i = loop.index0 %}{% set tot = namespace(n=0) %}
+                    <tr><td>{{ d[8:10] }}/{{ d[5:7] }}</td>{% for s in r.grafica.series %}{% set tot.n = tot.n + s.valores[i] %}<td>{{ s.valores[i] }}</td>{% endfor %}<td>{{ tot.n }}</td></tr>
+                {% endfor %}</tbody></table>
+            </details>
+            <p class="ad-nota">El origen de cada cita (en línea o agenda) se registra desde esta versión; las citas anteriores aparecen como «Chat y otros».</p>
+        </section>
+
+        <section class="ad-caja" id="negocios">
+            <div class="ad-caja-cab"><h2>Negocios</h2><span class="tenue" style="color:var(--wb-text-3);font-size:.85rem">{{ k.total }} en total · datos de los últimos {{ r.dias }} días</span></div>
+            <div class="ad-filtros" role="toolbar">
+                {% set cuenta = namespace(activo=0, bajando=0, nuevo=0, inactivo=0, apagado=0, incompletos=0) %}
+                {% for n in r.negocios %}
+                    {% if n.estado == 'activo' %}{% set cuenta.activo = cuenta.activo + 1 %}{% elif n.estado == 'bajando' %}{% set cuenta.bajando = cuenta.bajando + 1 %}{% elif n.estado == 'nuevo' %}{% set cuenta.nuevo = cuenta.nuevo + 1 %}{% elif n.estado == 'inactivo' %}{% set cuenta.inactivo = cuenta.inactivo + 1 %}{% else %}{% set cuenta.apagado = cuenta.apagado + 1 %}{% endif %}
+                    {% if n.activo and n.faltan %}{% set cuenta.incompletos = cuenta.incompletos + 1 %}{% endif %}
+                {% endfor %}
+                <button type="button" class="on" data-filtro="todos">Todos ({{ k.total }})</button>
+                <button type="button" data-filtro="activo">Lo usan ({{ cuenta.activo }})</button>
+                <button type="button" data-filtro="bajando">Poco uso o lo dejaron ({{ cuenta.bajando + cuenta.inactivo }})</button>
+                <button type="button" data-filtro="nuevo">Sin estrenar ({{ cuenta.nuevo }})</button>
+                <button type="button" data-filtro="incompletos">Configuración incompleta ({{ cuenta.incompletos }})</button>
+                {% if cuenta.apagado %}<button type="button" data-filtro="apagado">Desactivados ({{ cuenta.apagado }})</button>{% endif %}
+                <input type="search" id="buscar" placeholder="Buscar negocio…" aria-label="Buscar negocio">
+            </div>
+            <table class="ad-neg">
+                <thead><tr>
+                    <th>Negocio</th><th>Uso</th><th>Última actividad</th><th class="num">Citas</th><th class="num">En línea</th>
+                    <th class="num">Atendidas</th><th class="num">Próximas</th><th class="num">Visitas</th><th class="num">Equipo</th><th></th>
+                </tr></thead>
+                <tbody>
+                {% for n in r.negocios %}
+                <tr data-estado="{{ n.estado }}" data-incompleto="{{ 1 if (n.activo and n.faltan) else 0 }}" data-nombre="{{ n.nombre|lower }}">
+                    <td class="nom"><b>{{ n.nombre }}</b><small>{{ n.tipo|replace('_', ' ') }}</small>{% if n.faltan and n.activo %}<span class="falta">Falta: {{ n.faltan|join(', ') }}</span>{% endif %}</td>
+                    <td class="uso"><span class="ad-pill {{ n.estado }}">{{ n.estado_txt }}</span></td>
+                    <td class="tenue" data-t="Última actividad:">{{ n.ultima_txt }}</td>
+                    <td class="num" data-t="Citas:">{{ n.citas }}</td>
+                    <td class="num" data-t="En línea:">{{ (n.web_pct ~ ' %') if n.web_pct is not none else '—' }}</td>
+                    <td class="num" data-t="Atendidas:">{{ n.atendidas }}</td>
+                    <td class="num" data-t="Próximas:">{{ n.proximas }}</td>
+                    <td class="num" data-t="Visitas:">{{ n.visitas }}</td>
+                    <td class="num" data-t="Equipo:">{{ n.pros }}</td>
+                    <td class="acc">{% if n.slug and n.activo %}<a href="/{{ n.slug }}" target="_blank" rel="noopener">Ver página ↗</a>{% endif %}<a href="{{ url_for('admin_editar_negocio', negocio_id=n.id) }}">Editar</a></td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            <div class="ad-vacio" id="sin-resultados" hidden>Ningún negocio coincide.</div>
+            <p class="ad-nota">«Lo usa»: el equipo entró o le reservaron una cita en los últimos 7 días. «Poco uso»: hace 8 a 30 días. «Lo dejó»: más de 30 días. Las visitas al perfil se cuentan sin robots ni el propio equipo.</p>
+        </section>
+    </main>
+
+    <script>
+    (function () {
+        'use strict';
+        const G = {{ r.grafica|json_seguro }};
+        const svg = document.getElementById('graf-svg');
+        const tip = document.getElementById('graf-tip');
+        const ns = 'http://www.w3.org/2000/svg';
+        const el = (n, a) => { const e = document.createElementNS(ns, n); for (const k in a) e.setAttribute(k, a[k]); return e; };
+        const fecha = (d) => d.slice(8, 10) + '/' + d.slice(5, 7);
+        function dibujar() {
+            svg.innerHTML = '';
+            const W = svg.clientWidth || 800, H = 230, iz = 30, ab = 22, ar = 8;
+            const n = G.dias.length;
+            const tot = G.dias.map((_, i) => G.series.reduce((s, x) => s + x.valores[i], 0));
+            const max = Math.max(4, ...tot);
+            const paso = Math.ceil(max / 4);
+            const tope = paso * 4;
+            const y = (v) => H - ab - (v / tope) * (H - ab - ar);
+            for (let t = 0; t <= tope; t += paso) {
+                svg.appendChild(el('line', { x1: iz, x2: W, y1: y(t), y2: y(t), class: 'rejilla' }));
+                const tx = el('text', { x: iz - 6, y: y(t) + 4, 'text-anchor': 'end', class: 'eje' }); tx.textContent = t; svg.appendChild(tx);
+            }
+            const ancho = (W - iz) / n;
+            const barra = Math.max(3, Math.min(26, ancho - 4));
+            const cadaEt = Math.ceil(n / Math.max(4, Math.floor((W - iz) / 56)));
+            G.dias.forEach((d, i) => {
+                const x = iz + i * ancho + (ancho - barra) / 2;
+                const g = el('g', { class: 'col' });
+                let base = 0;
+                const vis = G.series.map((s, k) => ({ v: s.valores[i], k })).filter((s) => s.v > 0);
+                vis.forEach((s, j) => {
+                    const y0 = y(base), y1 = y(base + s.v);
+                    const alto = Math.max(1, y0 - y1 - (j < vis.length - 1 ? 2 : 0));   // 2px de separación entre segmentos
+                    const r = j === vis.length - 1 ? Math.min(4, barra / 2, alto) : 0;    // punta redondeada solo arriba
+                    const top = y0 - alto;
+                    const p = r ? `M${x},${y0} V${top + r} Q${x},${top} ${x + r},${top} H${x + barra - r} Q${x + barra},${top} ${x + barra},${top + r} V${y0} Z`
+                        : `M${x},${y0} V${top} H${x + barra} V${y0} Z`;
+                    g.appendChild(el('path', { d: p, fill: `var(--s${s.k + 1})`, class: 'seg' }));
+                    base += s.v;
+                });
+                // zona de hover más grande que la barra
+                const hit = el('rect', { x: iz + i * ancho, y: ar, width: ancho, height: H - ab - ar, fill: 'transparent' });
+                g.appendChild(hit);
+                g.addEventListener('mouseenter', () => {
+                    tip.innerHTML = `<b>${fecha(d)} · ${tot[i]} cita${tot[i] === 1 ? '' : 's'}</b>` + G.series.map((s, k) =>
+                        `<div><i style="background:var(--s${k + 1})"></i>${s.nombre}: ${s.valores[i]}</div>`).join('');
+                    tip.style.display = 'block';
+                    tip.style.left = Math.min(Math.max(x + barra / 2, 90), W - 90) + 'px';
+                    tip.style.top = (y(tot[i]) - 8) + 'px';
+                });
+                g.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+                svg.appendChild(g);
+                if (i % cadaEt === 0 || i === n - 1) {
+                    const tx = el('text', { x: iz + i * ancho + ancho / 2, y: H - 4, 'text-anchor': 'middle', class: 'eje' });
+                    tx.textContent = fecha(d); svg.appendChild(tx);
+                }
+            });
+        }
+        dibujar();
+        let t; window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(dibujar, 120); });
+
+        // filtros de negocios
+        const filas = Array.from(document.querySelectorAll('.ad-neg tbody tr'));
+        const botones = Array.from(document.querySelectorAll('[data-filtro]'));
+        const buscar = document.getElementById('buscar');
+        let filtro = 'todos';
+        function aplicar() {
+            const q = buscar.value.trim().toLowerCase();
+            let vistos = 0;
+            filas.forEach((f) => {
+                const e = f.dataset.estado;
+                const ok = (filtro === 'todos' || (filtro === 'bajando' ? (e === 'bajando' || e === 'inactivo') : filtro === 'incompletos' ? f.dataset.incompleto === '1' : e === filtro))
+                    && (!q || f.dataset.nombre.includes(q));
+                f.hidden = !ok; if (ok) vistos++;
+            });
+            document.getElementById('sin-resultados').hidden = vistos > 0;
+        }
+        function elegir(fl) {
+            filtro = fl;
+            botones.forEach((b) => b.classList.toggle('on', b.dataset.filtro === fl));
+            aplicar();
+        }
+        botones.forEach((b) => b.addEventListener('click', () => elegir(b.dataset.filtro)));
+        buscar.addEventListener('input', aplicar);
+        document.querySelectorAll('[data-ir-filtro]').forEach((b) => b.addEventListener('click', () => {
+            elegir(b.dataset.irFiltro);
+            document.getElementById('negocios').scrollIntoView({ behavior: 'smooth' });
+        }));
+    })();
+    </script>
+</body>
+</html>
