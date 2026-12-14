@@ -430,7 +430,8 @@
   // ───────────── nueva cita (cliente que llama o llega) ─────────────
   function abrirNuevaCita(pre = {}) {
     const proInicial = pre.profesional_id && pre.profesional_id !== 'todos' ? pre.profesional_id : (ES_DUENO ? (PROS[0] || {}).id : A.yo);
-    const st = { pro: proInicial, servicio: null, hora: pre.hora || null };
+    const MODO = A.modalidad || 'local';      // local | domicilio | ambos
+    const st = { pro: proInicial, servicio: null, hora: pre.hora || null, donde: MODO === 'domicilio' ? 'domicilio' : 'local' };
     const elegirPro = ES_DUENO && PROS.length > 1 ? `
       <label class="campo"><span>${esc(mayus(N.pro))}</span></label>
       <div class="ag-chips" id="nc-pros">${PROS.map((p) => `<button type="button" data-pro="${p.id}" class="${p.id === st.pro ? 'elegido' : ''}">${avatar(p, 'avatar-xs')}${esc(p.primer_nombre)}</button>`).join('')}</div>` : '';
@@ -438,7 +439,9 @@
       <form id="form-nc" class="formulario" style="margin-top:0" novalidate>
         <label class="campo"><span>Cliente</span><input name="nombre" required maxlength="60" placeholder="Nombre" autocomplete="off"></label>
         <label class="campo"><span>WhatsApp <em class="tenue">(opcional, para recordarle)</em></span><input name="telefono" type="tel" inputmode="tel" maxlength="20" placeholder="${esc(N.tel_ejemplo)}" autocomplete="off"></label>
-        ${A.a_domicilio ? `<label class="campo"><span>Dirección <em class="tenue">(a domicilio)</em></span><input name="direccion" maxlength="200" placeholder="Barrio, calle, casa, hotel…" autocomplete="off"></label>` : ''}
+        ${MODO === 'ambos' ? `<label class="campo"><span>¿Dónde?</span></label>
+          <div class="ag-chips" id="nc-donde"><button type="button" data-donde="local" class="elegido">${ic('home')}En el local</button><button type="button" data-donde="domicilio">${ic('moto')}A domicilio</button></div>` : ''}
+        ${MODO !== 'local' ? `<label class="campo" id="nc-dir" ${MODO === 'ambos' ? 'hidden' : ''}><span>Dirección del cliente</span><input name="direccion" maxlength="200" placeholder="Barrio, calle, casa, apto…" autocomplete="off"></label>` : ''}
         ${elegirPro}
         <label class="campo"><span>Servicio</span></label>
         <div class="ag-chips ag-chips-servicios" id="nc-servicios"></div>
@@ -458,7 +461,7 @@
       const caja = $('#nc-horas');
       if (!st.servicio) return;
       caja.innerHTML = '<span class="hora esqueleto"></span>'.repeat(6);
-      const r = await api(`/api/agenda/horarios?profesional_id=${st.pro}&servicio_id=${st.servicio}&fecha=${E.fecha}`);
+      const r = await api(`/api/agenda/horarios?profesional_id=${st.pro}&servicio_id=${st.servicio}&fecha=${E.fecha}&modalidad=${st.donde}`);
       if (!r.ok) { caja.innerHTML = `<p class="tenue">${esc(r.error || 'No se pudieron cargar las horas')}</p>`; return; }
       if (!r.horarios.length) { caja.innerHTML = '<p class="tenue">No quedan horas libres este día para ese servicio.</p>'; st.hora = null; return; }
       if (st.hora && !r.horarios.some((h) => h.hora === st.hora)) st.hora = null;
@@ -472,6 +475,13 @@
       $$('#nc-pros button').forEach((x) => x.classList.toggle('elegido', x === b));
       pintarServicios(); cargarHorasNc();
     }));
+    $$('#nc-donde button').forEach((b) => b.addEventListener('click', () => {
+      st.donde = b.dataset.donde;
+      $$('#nc-donde button').forEach((x) => x.classList.toggle('elegido', x === b));
+      $('#nc-dir').hidden = st.donde !== 'domicilio';
+      if (st.donde === 'domicilio') form.direccion.focus();
+      cargarHorasNc();      // a domicilio se deja el tiempo de trayecto entre citas
+    }));
     pintarServicios();
     if (window.matchMedia('(min-width: 720px)').matches) form.nombre.focus();
     form.addEventListener('submit', async (e) => {
@@ -481,10 +491,12 @@
       if (form.nombre.value.trim().length < 2) return fallo('Escribe el nombre del cliente.');
       if (!st.servicio) return fallo('Elige el servicio.');
       if (!st.hora) return fallo('Elige la hora.');
+      if (st.donde === 'domicilio' && form.direccion.value.trim().length < 4) return fallo('Escribe la dirección del cliente.');
       const b = $('#nc-guardar'); b.disabled = true;
       const r = await api('/api/agenda/citas', { method: 'POST', body: JSON.stringify({
         profesional_id: st.pro, servicio_id: st.servicio, fecha: E.fecha, hora: st.hora,
-        nombre: form.nombre.value, telefono: form.telefono.value, direccion: form.direccion ? form.direccion.value : '' }) });
+        nombre: form.nombre.value, telefono: form.telefono.value, modalidad: st.donde,
+        direccion: form.direccion && st.donde === 'domicilio' ? form.direccion.value : '' }) });
       b.disabled = false;
       if (!r.ok) return fallo(r.error || 'No se pudo agendar');
       aviso('Cita agendada');

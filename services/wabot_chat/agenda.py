@@ -177,6 +177,7 @@ def pagina():
                       for s in publico.servicios_de(q['negocio_id'])],
         'enlace': request.host_url.rstrip('/') + '/' + (negocio['slug'] or ''),
         'a_domicilio': negocio['a_domicilio'],
+        'modalidad': negocio['modalidad'],
         'cita': request.args.get('cita', type=int),
         'fecha_inicial': _fecha_de_cita(q, request.args.get('cita', type=int)),
     }
@@ -538,7 +539,21 @@ def api_horarios():
         return jsonify({'ok': False, 'error': 'Datos incompletos'}), 400
     fecha = _fecha_param(q['negocio_id'])
     libres = disponibilidad.horarios_libres(q['negocio_id'], pro['id'], fecha, duracion=servicio['duracion'])
+    negocio = publico.negocio_por_id(q['negocio_id'])
+    if negocio and negocio['a_domicilio'] and libres:
+        # también al agendar desde la agenda se deja el tiempo de trayecto entre citas
+        modalidad = _modalidad_de(negocio, request.args.get('modalidad'))
+        destino = negocio.get('punto_local') if modalidad == 'local' else None
+        libres = domicilio.filtrar_por_desplazamiento(libres, servicio['duracion'], publico._citas_con_lugar(negocio, pro['id'], fecha),
+                                                      destino, negocio['dom']['margen'])
     return jsonify({'ok': True, 'horarios': [{'hora': h, 'txt': publico.hora_12(h)} for h in libres]})
+
+
+def _modalidad_de(negocio, pedida):
+    """Solo tienda → 'local'; solo domicilio → 'domicilio'; ambos → lo que se eligió (por defecto el local)."""
+    if negocio['modalidad'] == 'ambos':
+        return 'domicilio' if pedida == 'domicilio' else 'local'
+    return negocio['modalidad']
 
 
 @bp.route('/api/agenda/citas', methods=['POST'])
@@ -553,8 +568,14 @@ def api_nueva_cita():
     nombre = re.sub(r'\s+', ' ', str(datos.get('nombre') or '')).strip()[:60].title()
     telefono_txt = str(datos.get('telefono') or '').strip()
     direccion = re.sub(r'\s+', ' ', str(datos.get('direccion') or '')).strip()[:200]
+    negocio = publico.negocio_por_id(q['negocio_id'])
+    modalidad = _modalidad_de(negocio, datos.get('modalidad') or ('domicilio' if direccion else 'local'))
+    if modalidad == 'local':
+        direccion = ''
     if not pro or not servicio or not hora:
         return jsonify({'ok': False, 'error': 'Elige profesional, servicio y hora'}), 400
+    if modalidad == 'domicilio' and len(direccion) < 4:
+        return jsonify({'ok': False, 'campo': 'direccion', 'error': 'Escribe la dirección del cliente'}), 400
     try:
         datetime.strptime(fecha, '%Y-%m-%d')
     except ValueError:
@@ -569,10 +590,19 @@ def api_nueva_cita():
     cita_id = db.agregar_cita(q['negocio_id'], pro['id'], telefono, fecha, hora, servicio['id'], nombre)
     if not cita_id:
         return jsonify({'ok': False, 'error': 'Ese horario se cruza con otra cita o un bloqueo'}), 409
+    if modalidad == 'local' and negocio['a_domicilio']:
+        # en un negocio que también va a domicilio, la cita en el local queda marcada (para los trayectos)
+        conn = db.get_db_connection()
+        try:
+            cur = conn.cursor()
+            cur.execute("UPDATE citas SET modalidad = 'local' WHERE id = %s", (cita_id,))
+            conn.commit()
+        finally:
+            conn.close()
     if direccion:
         # Si hay Google Maps, se ubica la dirección: sirve para calcular trayectos y el recargo por distancia
         lugar, recargo, distancia = None, None, None
-        negocio_dom = (publico.negocio_por_id(q['negocio_id']) or {}).get('dom')
+        negocio_dom = (negocio or {}).get('dom')
         if negocio_dom:
             if negocio_dom['activo'] and domicilio.hay_google():
                 lugar = domicilio.buscar_direccion(direccion, negocio_dom['base'],
