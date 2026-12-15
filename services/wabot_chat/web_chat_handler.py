@@ -823,6 +823,16 @@ for _herramienta in OPENAI_TOOLS:
             "description": "SOLO renta de vehículos con un plan por día: cuántos días quiere el cliente (1 a 30). "
                            "Si el plan es por día y el cliente no lo dijo, pregúntalo antes de continuar."
         }
+        _herramienta['parameters']['properties']['modalidad'] = {
+            "type": "string", "enum": ["local", "domicilio"],
+            "description": "SOLO negocios que atienden a domicilio: 'domicilio' si el cliente quiere que vayan a donde él está, "
+                           "'local' si prefiere ir al local. Si el negocio hace ambas cosas y el cliente no lo dijo, pregúntalo."
+        }
+        _herramienta['parameters']['properties']['direccion'] = {
+            "type": "string",
+            "description": "SOLO servicio a domicilio: la dirección completa del cliente tal como la escribió (con barrio, "
+                           "torre y apartamento). Si es a domicilio y no la tienes, pídela antes de continuar."
+        }
 
 
 def procesar_con_ia(mensaje, historial, negocio_id, telefono_cliente, nombre_cliente):
@@ -880,7 +890,9 @@ def procesar_con_ia(mensaje, historial, negocio_id, telefono_cliente, nombre_cli
                 '11) Cuando muestres el resumen de confirmación, sé breve. Solo muestra fecha y hora. '
                 'Los detalles de profesional, servicio y precio ya los conoce el cliente. '
                 '12) Si el cliente pregunta por precios, servicios, horarios o información del negocio, '
-                'usa las herramientas info_servicios, info_negocio o info_profesional.'
+                'usa las herramientas info_servicios, info_negocio o info_profesional. '
+                '13) Si el negocio atiende a domicilio, pregunta si quiere el servicio en el local o a domicilio (solo si el '
+                'negocio hace ambas cosas) y, si es a domicilio, pide la dirección completa; pásalas en "modalidad" y "direccion".'
             )
         },
         {
@@ -1119,7 +1131,14 @@ def ia_confirmar_agendamiento(arguments, negocio_id, telefono_cliente, nombre_cl
                 break
     
     print(f"🔧 [IA] Clave final para pending: {clave_conversacion}")
-    
+
+    # Servicio a domicilio: dónde y a qué dirección (y que a esa hora se alcance a llegar)
+    neg_dom, lugar, pregunta, estado_pregunta = _lugar_desde_ia(arguments, negocio_id)
+    if lugar and not dias:
+        aviso = _hora_alcanzable(negocio_id, profesional_nombre, servicio_nombre, fecha, hora, lugar)
+        if aviso:
+            return aviso
+
     # Guardar datos temporalmente
     if clave_conversacion and clave_conversacion in conversaciones_activas:
         conversaciones_activas[clave_conversacion]['pending_agendamiento'] = {
@@ -1128,15 +1147,27 @@ def ia_confirmar_agendamiento(arguments, negocio_id, telefono_cliente, nombre_cl
             'fecha': fecha,
             'hora': hora,
             'precio': precio,
-            'dias': dias
+            'dias': dias,
+            'lugar': lugar
         }
+        if pregunta:
+            # se pide el lugar con el flujo del chat y luego se vuelve a mostrar el resumen para confirmar
+            conv = conversaciones_activas[clave_conversacion]
+            error = _sincronizar_pending(conv, negocio_id)
+            if error:
+                return error
+            conv['volver_a_confirmar'] = True
+            conv['estado'] = estado_pregunta
+            return pregunta
         conversaciones_activas[clave_conversacion]['estado'] = 'confirmando_cita'
         print(f"✅ [IA] pending_agendamiento guardado en: {clave_conversacion}")
         print(f"✅ [IA] Datos: {conversaciones_activas[clave_conversacion]['pending_agendamiento']}")
     else:
         print(f"❌ [IA] NO se encontró clave de conversación válida")
         print(f"❌ [IA] Conversaciones activas: {list(conversaciones_activas.keys())}")
-    
+        if pregunta:
+            return _pregunta_lugar_ia(neg_dom, lugar is None and estado_pregunta == 'eligiendo_lugar', pregunta)
+
     # Formatear fecha
     try:
         fecha_obj = datetime.strptime(fecha, '%Y-%m-%d')
@@ -1172,7 +1203,8 @@ def ia_confirmar_agendamiento(arguments, negocio_id, telefono_cliente, nombre_cl
         f"💼 Servicio: {servicio_nombre}\n"
         f"💰 Precio: {precio_str}\n"
         f"📅 Fecha: {fecha_formateada}\n"
-        f"⏰ Hora: {hora}\n\n"
+        f"⏰ Hora: {hora}"
+        f"{_lineas_lugar(neg_dom, lugar)}\n\n"
         f"¿Confirmas esta cita?"
     )
     
@@ -1248,8 +1280,19 @@ def ia_agendar_cita(arguments, negocio_id, telefono_cliente, nombre_cliente):
     if not dias and not db.verificar_disponibilidad(profesional.get('id'), fecha, hora, duracion):
         return f'Lo siento, {profesional.get("nombre")} no tiene disponibilidad en {fecha} a las {hora}. Por favor elige otra hora o un día diferente.'
 
+    # Servicio a domicilio: sin la dirección no se agenda
+    neg_dom, lugar, pregunta, estado_pregunta = _lugar_desde_ia(arguments, negocio_id)
+    if pregunta:
+        return _pregunta_lugar_ia(neg_dom, estado_pregunta == 'eligiendo_lugar', pregunta)
+    if lugar and not dias:
+        aviso = _hora_alcanzable(negocio_id, profesional.get('nombre'), servicio.get('nombre'), fecha, hora, lugar)
+        if aviso:
+            return aviso
+
     cita_id = db.agregar_cita(negocio_id, profesional.get('id'), cliente_telefono, fecha, hora, servicio.get('id'), cliente_nombre, fecha_fin=fecha_fin)
     if cita_id:
+        import domicilio_chat
+        domicilio_chat.guardar_en_cita(cita_id, neg_dom, lugar)
         # ✅ Notificar al profesional y al cliente (el flujo por IA no lo hacía,
         # a diferencia del flujo por menú numérico)
         try:
@@ -1294,9 +1337,10 @@ def ia_agendar_cita(arguments, negocio_id, telefono_cliente, nombre_cliente):
             f"👨‍💼 Profesional: {profesional.get('nombre')}\n"
             f"💼 Servicio: {servicio.get('nombre')}\n"
             f"📅 Fecha: {fecha}\n"
-            f"⏰ Hora: {hora}\n"
+            f"⏰ Hora: {hora}"
+            f"{_lineas_lugar(neg_dom, lugar)}\n"
             f"🎫 ID de cita: #{cita_id}\n\n"
-            f"¡Te esperamos!"
+            f"{'¡Nos vemos allá!' if (lugar or {}).get('modalidad') == 'domicilio' else '¡Te esperamos!'}"
         )
         return mensaje_confirmacion
 
@@ -1700,6 +1744,9 @@ def _procesar_mensaje_chat(user_message, session_id, negocio_id, session):
             opciones_extra = generar_opciones_confirmacion()
         elif paso_actual == 'seleccionando_dias':
             opciones_extra = [{'value': str(n), 'text': f'{n} día' if n == 1 else f'{n} días'} for n in renta.OPCIONES_DIAS]
+        elif paso_actual == 'eligiendo_lugar':
+            import domicilio_chat
+            opciones_extra = domicilio_chat.opciones_lugar()
         elif paso_actual == 'menu_principal':
             opciones_extra = generar_opciones_menu_principal()
         elif paso_actual == 'ia_libre':
@@ -1764,8 +1811,19 @@ def _procesar_mensaje_chat(user_message, session_id, negocio_id, session):
 
 def procesar_mensaje(mensaje, numero, negocio_id, session=None, es_whatsapp=False):
     """Procesar mensajes usando el sistema de plantillas - CON NUEVO FLUJO"""
+    texto_original = re.sub(r'\s+', ' ', str(mensaje or '')).strip()
     mensaje = mensaje.lower().strip()
     clave_conversacion = f"{numero}_{negocio_id}"
+
+    # Servicio a domicilio: la respuesta a «¿dónde?» o la dirección no van a la IA
+    estado_previo = (conversaciones_activas.get(clave_conversacion) or {}).get('estado')
+    if estado_previo in ('eligiendo_lugar', 'pidiendo_direccion') and mensaje in ('hola', 'hi', 'hello', 'buenas', 'menu', 'menú'):
+        conversaciones_activas.pop(clave_conversacion, None)
+        return saludo_inicial(numero, negocio_id, es_whatsapp=es_whatsapp)
+    if estado_previo in ('eligiendo_lugar', 'pidiendo_direccion') and mensaje != '0':
+        reiniciar_conversacion_si_es_necesario(numero, negocio_id)
+        if clave_conversacion in conversaciones_activas:
+            return continuar_conversacion(numero, texto_original if estado_previo == 'pidiendo_direccion' else mensaje, negocio_id)
     
     print(f"🔧 [DEBUG] Procesando mensaje de {len(mensaje)} caracteres")
     print(f"🔧 [DEBUG] Clave conversación: {clave_conversacion}")
@@ -2582,8 +2640,8 @@ def procesar_seleccion_servicio_personalizado(numero, mensaje, negocio_id):
             del conversaciones_activas[clave_conversacion]['tiene_personalizado']
         if 'servicio_personalizado' in conversaciones_activas[clave_conversacion]:
             del conversaciones_activas[clave_conversacion]['servicio_personalizado']
-        
-        return mostrar_fechas_disponibles(numero, negocio_id)
+
+        return preguntar_lugar_o_seguir(numero, negocio_id)
     
     elif mensaje == '2':
         # Cliente quiere ver todos los servicios
@@ -2670,7 +2728,8 @@ def mostrar_disponibilidad(numero, negocio_id, fecha_seleccionada=None):
         
         # Generar horarios
         print("🔄 Generando horarios...")
-        horarios_disponibles = generar_horarios_disponibles_actualizado(negocio_id, profesional_id, fecha_seleccionada, servicio_id)
+        horarios_disponibles = generar_horarios_disponibles_actualizado(negocio_id, profesional_id, fecha_seleccionada, servicio_id,
+                                                                        lugar=conversaciones_activas[clave_conversacion].get('lugar'))
         
         print(f"📊 Horarios generados: {len(horarios_disponibles)}")
         
@@ -3086,11 +3145,26 @@ def procesar_confirmacion_cita(numero, mensaje, negocio_id):
                 conversacion['dias_renta'] = int(pending['dias'])
             else:
                 conversacion.pop('dias_renta', None)
+            if pending.get('lugar'):
+                conversacion['lugar'] = pending['lugar']
 
             # Limpiar pending
             del conversacion['pending_agendamiento']
             print(f"🔧 [SYNC] Datos sincronizados correctamente")
-        
+
+        # Negocio a domicilio: si aún no se sabe dónde es la cita, se pregunta antes de crearla
+        if not conversacion.get('dias_renta') and not conversacion.get('lugar'):
+            import domicilio_chat
+            neg = domicilio_chat.negocio(negocio_id)
+            fija = domicilio_chat.modalidad_fija(neg)
+            if domicilio_chat.va_a_domicilio(neg) and fija != 'local':
+                conversacion['volver_a_confirmar'] = True
+                if fija == 'domicilio':
+                    conversacion['estado'] = 'pidiendo_direccion'
+                    return domicilio_chat.pregunta_direccion(neg)
+                conversacion['estado'] = 'eligiendo_lugar'
+                return domicilio_chat.pregunta_lugar(neg)
+
         return procesar_confirmacion_directa(numero, negocio_id, conversacion)
     
     elif mensaje == '2':
@@ -3102,6 +3176,156 @@ def procesar_confirmacion_cita(numero, mensaje, negocio_id):
     else:
         print(f"❌ [DEBUG] Opción inválida recibida: {mensaje}")
         return "❌ Opción no válida. Responde con *1* para confirmar o *2* para cancelar."
+
+def _sincronizar_pending(conversacion, negocio_id):
+    """Pasa los datos que dejó la IA (nombres de profesional y servicio, fecha, hora) al formato del flujo numérico.
+    Devuelve un texto de error para el cliente o None. Deja ``pending_agendamiento`` en la conversación."""
+    pending = conversacion.get('pending_agendamiento') or {}
+    fecha = normalizar_fecha_usuario(pending.get('fecha'))
+    hora = normalizar_hora_usuario(pending.get('hora'))
+    if not fecha or not hora:
+        return "❌ No pude validar la fecha u hora de la cita. Por favor indícame nuevamente la fecha y hora."
+    profesional = buscar_profesional_por_nombre_estricto(pending.get('profesional_nombre') or '', db.obtener_profesionales(negocio_id))
+    servicio = buscar_servicio_por_nombre_estricto(pending.get('servicio_nombre') or '', db.obtener_servicios(negocio_id))
+    if not profesional or not servicio:
+        return "❌ No pude validar el profesional o servicio de la cita. Por favor elige nuevamente desde los botones."
+    conversacion.update({
+        'fecha_seleccionada': fecha, 'hora_seleccionada': hora,
+        'profesional_id': profesional['id'], 'profesional_nombre': profesional['nombre'],
+        'servicio_id': servicio['id'], 'servicio_nombre': servicio['nombre'],
+        'servicio_precio': servicio['precio'], 'servicio_duracion': servicio['duracion'],
+    })
+    if flask_session.get('cliente_telefono'):
+        conversacion.setdefault('telefono_cliente', flask_session.get('cliente_telefono'))
+    if flask_session.get('cliente_nombre'):
+        conversacion.setdefault('cliente_nombre', flask_session.get('cliente_nombre'))
+    return None
+
+
+def _lineas_lugar(neg, lugar):
+    import domicilio_chat
+    return domicilio_chat.lineas_resumen(neg, lugar)
+
+
+def _lugar_desde_ia(arguments, negocio_id):
+    """Lugar de la cita a partir de lo que pasó la IA. Devuelve (negocio, lugar, pregunta, estado_para_preguntar):
+    ``lugar`` = datos listos (o None si el negocio no va a domicilio o falta algo); ``pregunta`` = qué pedirle al cliente."""
+    import domicilio_chat as dc
+    neg = dc.negocio(negocio_id)
+    if not dc.va_a_domicilio(neg):
+        return neg, None, None, None
+    direccion = str(arguments.get('direccion') or '').strip()
+    modalidad = dc.modalidad_fija(neg) or dc.elegir(arguments.get('modalidad') or '') or ('domicilio' if direccion else None)
+    if modalidad == 'local':
+        return neg, {'modalidad': 'local'}, None, None
+    if modalidad != 'domicilio':
+        return neg, None, dc.pregunta_lugar(neg), 'eligiendo_lugar'
+    if not direccion:
+        return neg, None, dc.pregunta_direccion(neg), 'pidiendo_direccion'
+    datos, error = dc.resolver_direccion(neg, direccion)
+    if error:
+        return neg, None, dc.pregunta_direccion(neg, error), 'pidiendo_direccion'
+    return neg, datos, None, None
+
+
+def _pregunta_lugar_ia(neg, falta_modalidad, pregunta):
+    """Pregunta para el cliente cuando no hay flujo de botones (la respuesta vuelve a pasar por la IA): sin «responde 1 o 2»."""
+    if falta_modalidad:
+        return ('📍 Antes de agendar: ¿quieres el servicio en el local'
+                f"{(' (' + neg['direccion'] + ')') if neg.get('direccion') else ''} o que vayamos a tu domicilio? "
+                'Si es a domicilio, escríbeme tu dirección completa (con barrio y apartamento).')
+    return pregunta.replace('\n\nSi prefieres ir al local, responde *1*.', '')
+
+
+def _hora_alcanzable(negocio_id, profesional_nombre, servicio_nombre, fecha, hora, lugar):
+    """Aviso si a esa hora no se alcanza a llegar (por las citas de antes y después); None si está bien."""
+    profesional = buscar_profesional_por_nombre_estricto(profesional_nombre or '', db.obtener_profesionales(negocio_id))
+    servicio = buscar_servicio_por_nombre_estricto(servicio_nombre or '', db.obtener_servicios(negocio_id))
+    fecha_n, hora_n = normalizar_fecha_usuario(fecha), normalizar_hora_usuario(hora)
+    if not profesional or not servicio or not fecha_n or not hora_n:
+        return None
+    horas = generar_horarios_disponibles_actualizado(negocio_id, profesional['id'], fecha_n, servicio['id'], lugar=lugar)
+    if any(normalizar_hora_usuario(h) == hora_n for h in horas):
+        return None
+    if not horas:
+        return f"😕 Ese día {profesional['nombre']} ya no tiene horas a las que alcance a llegar. ¿Probamos otro día?"
+    return (f"😕 A las {hora} {profesional['nombre']} no está libre o no alcanza a llegar desde su cita anterior. "
+            f"Horas posibles ese día: {', '.join(horas[:8])}. ¿Cuál te sirve?")
+
+
+def preguntar_lugar_o_seguir(numero, negocio_id):
+    """Tras elegir el servicio: si el negocio va a domicilio, pregunta dónde (si también tiene local) y la dirección."""
+    import domicilio_chat as dc
+    conv = conversaciones_activas.get(f"{numero}_{negocio_id}")
+    neg = dc.negocio(negocio_id)
+    if conv is not None:
+        conv.pop('lugar', None)
+        conv.pop('volver_a_confirmar', None)
+    if conv is None or not dc.va_a_domicilio(neg):
+        return mostrar_fechas_disponibles(numero, negocio_id)
+    fija = dc.modalidad_fija(neg)
+    if fija == 'local':
+        conv['lugar'] = {'modalidad': 'local'}
+        return mostrar_fechas_disponibles(numero, negocio_id)
+    conv['timestamp'] = datetime.now(tz_reloj)
+    if fija == 'domicilio':
+        conv['estado'] = 'pidiendo_direccion'
+        return dc.pregunta_direccion(neg)
+    conv['estado'] = 'eligiendo_lugar'
+    return dc.pregunta_lugar(neg)
+
+
+def _seguir_con_lugar(numero, negocio_id, prefijo=''):
+    """Con el lugar ya definido: a elegir fecha, o de vuelta al resumen si se venía de confirmar."""
+    conv = conversaciones_activas[f"{numero}_{negocio_id}"]
+    if conv.pop('volver_a_confirmar', False) and conv.get('hora_seleccionada') and conv.get('fecha_seleccionada'):
+        aviso = _hora_alcanzable(negocio_id, conv.get('profesional_nombre'), conv.get('servicio_nombre'),
+                                 conv['fecha_seleccionada'], conv['hora_seleccionada'], conv.get('lugar'))
+        if aviso:
+            conv['pagina_horarios'] = 0
+            return '\n\n'.join(t for t in (prefijo, aviso.split(' Horas posibles')[0], mostrar_disponibilidad(numero, negocio_id, conv['fecha_seleccionada'])) if t)
+        return '\n\n'.join(t for t in (prefijo, _resumen_confirmacion(numero, negocio_id)) if t)
+    conv['estado'] = 'seleccionando_fecha'
+    return '\n\n'.join(t for t in (prefijo, mostrar_fechas_disponibles(numero, negocio_id)) if t)
+
+
+def procesar_eleccion_lugar(numero, mensaje, negocio_id):
+    import domicilio_chat as dc
+    clave = f"{numero}_{negocio_id}"
+    conv = conversaciones_activas[clave]
+    neg = dc.negocio(negocio_id)
+    eleccion = dc.elegir(mensaje)
+    if not eleccion:
+        return '❌ Responde *1* para el local o *2* para que vayamos a tu domicilio.'
+    conv['timestamp'] = datetime.now(tz_reloj)
+    if eleccion == 'domicilio':
+        conv['estado'] = 'pidiendo_direccion'
+        return dc.pregunta_direccion(neg)
+    conv['lugar'] = {'modalidad': 'local'}
+    guardar_historial_ia(clave, 'user', 'Quiero el servicio en el local')
+    return _seguir_con_lugar(numero, negocio_id)
+
+
+def procesar_direccion_cliente(numero, texto, negocio_id):
+    import domicilio_chat as dc
+    clave = f"{numero}_{negocio_id}"
+    conv = conversaciones_activas[clave]
+    neg = dc.negocio(negocio_id)
+    if not dc.va_a_domicilio(neg):
+        conv['lugar'] = {'modalidad': 'local'}
+        return _seguir_con_lugar(numero, negocio_id)
+    if neg.get('modalidad') == 'ambos' and texto.strip() == '1':
+        return procesar_eleccion_lugar(numero, '1', negocio_id)
+    if es_mensaje_despedida(texto) and not re.search(r'\d', texto):
+        return finalizar_conversacion(numero, negocio_id, texto)
+    conv['timestamp'] = datetime.now(tz_reloj)
+    datos, error = dc.resolver_direccion(neg, texto)
+    if error:
+        return dc.pregunta_direccion(neg, error)
+    conv['lugar'] = datos
+    guardar_historial_ia(clave, 'user', f"El servicio es a domicilio en {datos['direccion']}")
+    return _seguir_con_lugar(numero, negocio_id, dc.confirmacion_direccion(neg, datos))
+
 
 def procesar_confirmacion_directa(numero, negocio_id, conversacion):
     """Procesar confirmación de cita - VERSIÓN CORREGIDA CON PUSH (profesional y cliente)"""
@@ -3199,6 +3423,11 @@ def procesar_confirmacion_directa(numero, negocio_id, conversacion):
         
         if cita_id and cita_id > 0:
             print(f"✅ [DEBUG] Cita creada exitosamente. ID: {cita_id}")
+            import domicilio_chat
+            neg_dom = domicilio_chat.negocio(negocio_id)
+            lugar = conversacion.get('lugar')
+            domicilio_chat.guardar_en_cita(cita_id, neg_dom, lugar)
+            a_domicilio = (lugar or {}).get('modalidad') == 'domicilio'
             
             # Formatear fecha para mostrar
             fecha_formateada = datetime.strptime(fecha, '%Y-%m-%d').strftime('%d/%m/%Y')
@@ -3208,6 +3437,8 @@ def procesar_confirmacion_directa(numero, negocio_id, conversacion):
             # ============================================
             try:
                 mensaje_push = f"{nombre_cliente} - {fecha_formateada} {hora} - {servicio_nombre}"
+                if a_domicilio:
+                    mensaje_push += f" · 🛵 {lugar['direccion']}"
                 if fecha_fin_renta:
                     mensaje_push += f" ({dias_renta} día(s), devuelve el {renta.formatear_fecha(fecha_fin_renta)})"
                 print(f"🚀 [PUSH-ENVIO] Enviando notificación push al profesional...")
@@ -3274,7 +3505,7 @@ def procesar_confirmacion_directa(numero, negocio_id, conversacion):
                         f"¡Te esperamos!")
 
             # ✅ USAR PLANTILLA PARA CITA CONFIRMADA
-            return renderizar_plantilla('cita_confirmada_exito', negocio_id, {
+            return domicilio_chat.insertar_antes_del_cierre(renderizar_plantilla('cita_confirmada_exito', negocio_id, {
                 'nombre_cliente': nombre_cliente,
                 'profesional_nombre': profesional_nombre,
                 'servicio_nombre': servicio_nombre,
@@ -3284,7 +3515,7 @@ def procesar_confirmacion_directa(numero, negocio_id, conversacion):
                 'cita_id': cita_id,
                 'telefono_cliente': telefono,
                 'duracion_servicio': duracion
-            })
+            }), _lineas_lugar(neg_dom, lugar))
         else:
             print(f"❌ [DEBUG] Error al crear la cita. ID retornado: {cita_id}")
             del conversaciones_activas[clave_conversacion]
@@ -3329,6 +3560,10 @@ def continuar_conversacion(numero, mensaje, negocio_id):
             return procesar_seleccion_servicio(numero, mensaje, negocio_id)
         elif estado == 'seleccionando_servicio_personalizado':  # ✅ ESTA ES LA QUE FALTA
             return procesar_seleccion_servicio_personalizado(numero, mensaje, negocio_id)
+        elif estado == 'eligiendo_lugar':
+            return procesar_eleccion_lugar(numero, mensaje, negocio_id)
+        elif estado == 'pidiendo_direccion':
+            return procesar_direccion_cliente(numero, mensaje, negocio_id)
         elif estado in alquiler_chat.ESTADOS:
             return alquiler_chat.continuar(numero, mensaje, negocio_id)
         elif estado == 'seleccionando_dias':
@@ -3471,7 +3706,7 @@ def procesar_seleccion_servicio(numero, mensaje, negocio_id):
                 f"¿Por cuántos días necesitas el vehículo? Elige una opción o escribe un número del 1 al {renta.MAX_DIAS}.\n"
                 f"Recoges y devuelves a la misma hora.")
 
-    return mostrar_fechas_disponibles(numero, negocio_id)
+    return preguntar_lugar_o_seguir(numero, negocio_id)
 
 def procesar_seleccion_fecha(numero, mensaje, negocio_id):
     """Procesar selección de fecha - ACTUALIZADO PARA SINCRONIZAR CON IA"""
@@ -3662,15 +3897,23 @@ def procesar_seleccion_hora(numero, mensaje, negocio_id):
     if conversaciones_activas[clave_conversacion].get('dias_renta'):
         return _resumen_renta(conversaciones_activas[clave_conversacion], nombre_cliente)
 
-    # ✅ USAR PLANTILLA PARA CONFIRMACIÓN DE CITA
-    return renderizar_plantilla('confirmacion_cita', negocio_id, {
-        'nombre_cliente': nombre_cliente,
-        'profesional_nombre': profesional_nombre,
-        'servicio_nombre': servicio_nombre,
-        'servicio_precio': servicio_precio,
-        'fecha_formateada': fecha_formateada,
-        'hora_seleccionada': hora_seleccionada
+    return _resumen_confirmacion(numero, negocio_id)
+
+
+def _resumen_confirmacion(numero, negocio_id):
+    """Resumen de la cita antes de confirmar (plantilla «confirmacion_cita» + dónde, si el negocio va a domicilio)."""
+    import domicilio_chat
+    conv = conversaciones_activas[f"{numero}_{negocio_id}"]
+    conv['estado'] = 'confirmando_cita'
+    texto = renderizar_plantilla('confirmacion_cita', negocio_id, {
+        'nombre_cliente': conv.get('cliente_nombre', 'Cliente'),
+        'profesional_nombre': conv['profesional_nombre'],
+        'servicio_nombre': conv['servicio_nombre'],
+        'servicio_precio': conv['servicio_precio'],
+        'fecha_formateada': datetime.strptime(conv['fecha_seleccionada'], '%Y-%m-%d').strftime('%d/%m/%Y'),
+        'hora_seleccionada': conv['hora_seleccionada']
     })
+    return domicilio_chat.insertar_antes_del_cierre(texto, _lineas_lugar(domicilio_chat.negocio(negocio_id), conv.get('lugar')))
 
 def procesar_cancelacion_cita(numero, mensaje, negocio_id):
     """Procesar cancelación de cita"""
@@ -3909,11 +4152,18 @@ def obtener_proximas_fechas_disponibles(negocio_id, dias_a_mostrar=7):
     print(f"🔧 [DEBUG] Total fechas disponibles: {len(fechas_disponibles)}")
     return fechas_disponibles
 
-def generar_horarios_disponibles_actualizado(negocio_id, profesional_id, fecha, servicio_id):
-    """Horarios libres para un servicio, en formato 12 horas. La lógica vive en disponibilidad.py (una sola copia)."""
+def generar_horarios_disponibles_actualizado(negocio_id, profesional_id, fecha, servicio_id, lugar=None):
+    """Horarios libres para un servicio, en formato 12 horas. La lógica vive en disponibilidad.py (una sola copia).
+    En negocios a domicilio se quitan las horas a las que no se alcanza a llegar (``lugar``: dónde será la cita)."""
     try:
         import disponibilidad
         libres = disponibilidad.horarios_libres(negocio_id, profesional_id, fecha, servicio_id=servicio_id)
+        if libres:
+            import domicilio_chat
+            neg = domicilio_chat.negocio(negocio_id)
+            if domicilio_chat.va_a_domicilio(neg):
+                libres = domicilio_chat.filtrar_horas(neg, profesional_id, fecha, db.obtener_duracion_servicio(negocio_id, servicio_id),
+                                                      libres, lugar)
         return [convertir_a_formato_12_horas(h) for h in libres]
     except Exception as e:
         print(f"❌ Error en generar_horarios_disponibles_actualizado: {e}")
