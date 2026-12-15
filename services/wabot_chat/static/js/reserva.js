@@ -421,7 +421,8 @@
         <p class="error-form oculto" id="error-form"></p>
       </form>`;
     pie.classList.remove('oculto');
-    pie.innerHTML = `<button class="boton boton-primario boton-grande ancho" type="submit" form="form-datos" id="confirmar">${esc(T('confirmar_reserva'))}</button>`;
+    pie.innerHTML = `<p class="aviso-datos">${esc(T('aviso_datos', { negocio: N.nombre }))} <a href="/${encodeURIComponent(N.slug)}/privacidad" target="_blank" rel="noopener">${esc(T('ver_aviso'))}</a></p>
+      <button class="boton boton-primario boton-grande ancho" type="submit" form="form-datos" id="confirmar">${esc(T('confirmar_reserva'))}</button>`;
     const form = $('#form-datos');
     const primero = !c.nombre ? form.nombre : (!c.telefono ? form.telefono : null);
     if (primero && window.matchMedia('(min-width: 720px)').matches) primero.focus();

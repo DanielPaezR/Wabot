@@ -910,6 +910,8 @@ def perfil_profesional(slug, pro_slug):
     negocio = negocio_por_slug(slug)
     if not negocio or not negocio['activo'] or negocio['es_alquiler']:
         abort(404)
+    if pro_slug == 'privacidad':
+        return render_template('publico/privacidad.html', **_contexto_negocio(negocio))
     if pro_slug == 'mis-citas':
         return render_template('publico/mis_citas.html', datos=_datos_reserva(negocio, [], []),
                                **_contexto_negocio(negocio))
