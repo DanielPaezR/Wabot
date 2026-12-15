@@ -2,6 +2,34 @@
 # ARCHIVO COMPLETO - app.py SISTEMA GENÉRICO DE CITAS - POSTGRESQL
 # =============================================================================
 
+# `python app.py` (así arranca en Railway) se convierte en gunicorn: un proceso
+# con un número fijo de hilos. El servidor de desarrollo de Flask abría un hilo
+# por visita sin límite y, con mucha gente al tiempo, agotaba las conexiones de
+# PostgreSQL. Las visitas de más ahora esperan su turno en fila.
+# Un solo proceso a propósito: el estado del chat vive en memoria y el
+# programador de recordatorios no debe correr dos veces.
+# WABOT_SERVIDOR=flask vuelve al servidor de desarrollo; WABOT_HILOS cambia los hilos.
+if __name__ == '__main__':
+    import os as _os
+    import sys as _sys
+    if _os.getenv('WABOT_SERVIDOR', 'gunicorn') == 'gunicorn':
+        try:
+            import gunicorn  # noqa: F401
+        except ImportError:
+            print('ℹ️ gunicorn no está instalado: sigo con el servidor de Flask')
+        else:
+            _carpeta = _os.path.dirname(_os.path.abspath(__file__))
+            _os.execv(_sys.executable, [
+                _sys.executable, '-m', 'gunicorn', 'app:app',
+                '--chdir', _carpeta,
+                '--bind', f"0.0.0.0:{_os.getenv('PORT', '5000')}",
+                '--workers', '1',
+                '--threads', _os.getenv('WABOT_HILOS', '16'),
+                '--timeout', '120',
+                '--graceful-timeout', '30',
+                '--access-logfile', '-',
+            ])
+
 from flask import Flask, render_template, request, jsonify, session, redirect, url_for, flash, send_from_directory
 import pywebpush
 from flask_login import LoginManager, login_user, logout_user, login_required, current_user

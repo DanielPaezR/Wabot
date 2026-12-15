@@ -16,19 +16,115 @@ import localizacion
 logger = logging.getLogger(__name__)
 
 
+# -----------------------------------------------------------------------------
+# Conexiones reutilizables.
+# Abrir una conexión a PostgreSQL cuesta más que la consulta misma (en Railway,
+# con SSL, varias decenas de milisegundos) y una página pública abre unas diez.
+# Por eso conn.close() no cierra: deja la conexión guardada y el siguiente
+# get_db_connection() la reutiliza. Si alguien olvida cerrar, la conexión no
+# queda retenida aquí y Python la cierra como siempre, así que esto nunca deja
+# al sistema peor que antes. Las conexiones guardadas se descartan si se
+# rompieron, y las que llevan rato quietas se prueban antes de volver a usarse.
+# -----------------------------------------------------------------------------
+import sys
+import threading
+import time
+from psycopg2 import extensions as _pg_ext
+
+_POOL_MAX_QUIETAS = int(os.getenv('WABOT_DB_POOL', '10'))
+_POOL_PROBAR_TRAS = 30  # segundos quieta antes de comprobar que sigue viva
+_pool_lock = threading.Lock()
+_pool_quietas = []
+_pool_pid = os.getpid()
+
+
+class _ConexionReutilizable(psycopg2.extensions.connection):
+    """Conexión de psycopg2 cuyo close() la devuelve al pool en vez de cerrarla."""
+
+    def close(self):
+        if self.closed:
+            return
+        try:
+            estado = self.info.transaction_status
+            if estado == _pg_ext.TRANSACTION_STATUS_UNKNOWN:
+                raise psycopg2.OperationalError('conexión rota')
+            if estado != _pg_ext.TRANSACTION_STATUS_IDLE:
+                self.rollback()  # lo no confirmado se descarta, igual que al cerrar
+        except Exception:
+            self.cerrar_de_verdad()
+            return
+        with _pool_lock:
+            if os.getpid() == _pool_pid and len(_pool_quietas) < _POOL_MAX_QUIETAS:
+                self._quieta_desde = time.monotonic()
+                _pool_quietas.append(self)
+                return
+        self.cerrar_de_verdad()
+
+    def cerrar_de_verdad(self):
+        try:
+            psycopg2.extensions.connection.close(self)
+        except Exception:
+            pass
+
+
+def _sacar_del_pool():
+    global _pool_pid
+    while True:
+        with _pool_lock:
+            if os.getpid() != _pool_pid:
+                # Proceso nuevo (gunicorn hace fork): las del padre no se tocan.
+                _pool_quietas.clear()
+                _pool_pid = os.getpid()
+            if not _pool_quietas:
+                return None
+            conn = _pool_quietas.pop()
+        if conn.closed:
+            continue
+        # Si alguien la cerró pero sigue guardándola (o a uno de sus cursores),
+        # no se reutiliza: se cierra de verdad, como antes, para que dos partes
+        # del código nunca compartan la misma conexión.
+        if sys.getrefcount(conn) > 2:
+            conn.cerrar_de_verdad()
+            continue
+        if time.monotonic() - getattr(conn, '_quieta_desde', 0) > _POOL_PROBAR_TRAS:
+            try:
+                cur = conn.cursor()
+                cur.execute('SELECT 1')
+                cur.close()
+                conn.rollback()
+            except Exception:
+                conn.cerrar_de_verdad()
+                continue
+        return conn
+
+
+def vaciar_pool():
+    """Cierra las conexiones guardadas (pruebas o apagado)."""
+    with _pool_lock:
+        quietas = list(_pool_quietas)
+        _pool_quietas.clear()
+    for conn in quietas:
+        conn.cerrar_de_verdad()
+
+
 def get_db_connection():
     """Establecer conexión a la base de datos (PostgreSQL o SQLite)"""
     database_url = os.getenv('DATABASE_URL')
-    
+
     # Si estamos en producción con PostgreSQL
     if database_url and database_url.startswith('postgresql://'):
         try:
+            conn = _sacar_del_pool()
+            if conn is not None:
+                return conn
+
             # Convertir URL de PostgreSQL para psycopg2
             if database_url.startswith('postgresql://'):
                 database_url = database_url.replace('postgresql://', 'postgres://')
-            
+
             # Conectar con cursor que retorna diccionarios
-            conn = psycopg2.connect(database_url, cursor_factory=RealDictCursor)
+            conn = psycopg2.connect(database_url, cursor_factory=RealDictCursor,
+                                    connection_factory=_ConexionReutilizable)
             return conn
             
         except Exception as e:
