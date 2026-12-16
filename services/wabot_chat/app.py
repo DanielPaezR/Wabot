@@ -7775,13 +7775,18 @@ def api_cliente_citas():
         return jsonify({'success': False, 'error': str(e)}), 500
 
 # =============================================================================
-# Landing Page de Ventas para Wabot
+# Página de ventas de Wabot: ahora vive en Kyro (/productos/reservas), con el resto de productos
 # =============================================================================
+
+KYRO_RESERVAS_URL = os.getenv('KYRO_RESERVAS_URL', 'https://kyro-production.up.railway.app/productos/reservas')
 
 @app.route('/wabot-ventas')
 def wabot_sales():
-    """Landing page de ventas para Wabot"""
-    return render_template('wabot_sales.html')
+    """Los enlaces viejos a la página de ventas llevan a la página de Reservas en Kyro (conserva ?ref= y demás parámetros)."""
+    destino = KYRO_RESERVAS_URL
+    if request.query_string:
+        destino += ('&' if '?' in destino else '?') + request.query_string.decode('utf-8', 'ignore')
+    return redirect(destino, code=302)
 
 @app.route('/firebase-messaging-sw.js')
 def serve_firebase_sw():
