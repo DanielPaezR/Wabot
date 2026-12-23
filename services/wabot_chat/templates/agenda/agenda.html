@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Agenda">
 {% endblock %}
-{% block estilos %}<link rel="stylesheet" href="{{ url_for('static', filename='css/agenda.css') }}?v=4">{% endblock %}
+{% block estilos %}<link rel="stylesheet" href="{{ url_for('static', filename='css/agenda.css') }}?v=5">{% endblock %}
 {% block clase_body %}pagina-agenda rol-{{ rol }}{% endblock %}
 
 {% block cuerpo %}
@@ -113,5 +113,5 @@
 
 {% block scripts %}
 <script>window.AGENDA = {{ datos|json_seguro }};</script>
-<script src="{{ url_for('static', filename='js/agenda.js') }}?v=2" defer></script>
+<script src="{{ url_for('static', filename='js/agenda.js') }}?v=3" defer></script>
 {% endblock %}
