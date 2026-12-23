@@ -25,7 +25,7 @@ DIAS_LARGOS = {
     'es': ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'],
     'en': ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
     'nl': ['maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag', 'zaterdag', 'zondag'],
-    'pap': ['Dialuna', 'Diamars', 'Diarazon', 'Diaherdia', 'Diabierna', 'Diasabra', 'Diadomingo'],
+    'pap': ['Dialuna', 'Diamars', 'Diarason', 'Diahuebs', 'Diabierna', 'Diasabra', 'Diadomingo'],
 }
 MESES_CORTOS = {
     'es': ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'],
