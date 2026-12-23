@@ -431,12 +431,18 @@
   function abrirNuevaCita(pre = {}) {
     const proInicial = pre.profesional_id && pre.profesional_id !== 'todos' ? pre.profesional_id : (ES_DUENO ? (PROS[0] || {}).id : A.yo);
     const MODO = A.modalidad || 'local';      // local | domicilio | ambos
-    const st = { pro: proInicial, servicio: null, hora: pre.hora || null, donde: MODO === 'domicilio' ? 'domicilio' : 'local' };
+    const hoyIso = ((E.dias || []).find((d) => d.hoy) || {}).fecha || new Date().toISOString().slice(0, 10);
+    const st = { pro: proInicial, servicio: null, hora: pre.hora || null, donde: MODO === 'domicilio' ? 'domicilio' : 'local',
+                 fecha: E.fecha && E.fecha >= hoyIso ? E.fecha : hoyIso };
+    const proximos = (E.dias || []).filter((d) => d.fecha >= hoyIso);
+    const fechaTxt = (f) => mayus(new Date(f + 'T12:00:00').toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' }).replace(',', ''));
     const elegirPro = ES_DUENO && PROS.length > 1 ? `
       <label class="campo"><span>${esc(mayus(N.pro))}</span></label>
       <div class="ag-chips" id="nc-pros">${PROS.map((p) => `<button type="button" data-pro="${p.id}" class="${p.id === st.pro ? 'elegido' : ''}">${avatar(p, 'avatar-xs')}${esc(p.primer_nombre)}</button>`).join('')}</div>` : '';
-    abrirHoja(mayus(E.dia ? E.dia.fecha_txt : ''), 'Nueva cita', `
+    abrirHoja(fechaTxt(st.fecha), 'Nueva cita', `
       <form id="form-nc" class="formulario" style="margin-top:0" novalidate>
+        <label class="campo"><span>Fecha</span></label>
+        <div class="ag-dias nc-dias" id="nc-dias" role="listbox" aria-label="Fecha de la cita"></div>
         <label class="campo"><span>Cliente</span><input name="nombre" required maxlength="60" placeholder="Nombre" autocomplete="off"></label>
         <label class="campo"><span>WhatsApp <em class="tenue">(opcional, para recordarle)</em></span><input name="telefono" type="tel" inputmode="tel" maxlength="20" placeholder="${esc(N.tel_ejemplo)}" autocomplete="off"></label>
         ${MODO === 'ambos' ? `<label class="campo"><span>¿Dónde?</span></label>
@@ -450,6 +456,31 @@
         <p class="error-form oculto" id="nc-error"></p>
       </form>`, `<button class="boton boton-primario boton-grande ancho" type="submit" form="form-nc" id="nc-guardar">Agendar</button>`);
     const form = $('#form-nc');
+    const pintarFechas = () => {
+      const tira = $('#nc-dias');
+      const enTira = proximos.some((d) => d.fecha === st.fecha);
+      tira.innerHTML = proximos.map((d) => `
+        <button type="button" role="option" class="ag-dia ${d.fecha === st.fecha ? 'elegido' : ''} ${d.hoy ? 'hoy' : ''} ${d.abierto ? '' : 'cerrado'}" data-fecha="${d.fecha}" aria-selected="${d.fecha === st.fecha}">
+          <span>${esc(d.dia)}</span><strong>${d.num}</strong><i class="ag-puntos"></i>
+        </button>`).join('') + `
+        <label class="ag-dia nc-otra ${enTira ? '' : 'elegido'}" title="Otra fecha">
+          <span>${enTira ? 'Otra' : esc(new Date(st.fecha + 'T12:00:00').toLocaleDateString('es', { month: 'short' }).replace('.', ''))}</span>
+          <strong>${enTira ? ic('calendar') : Number(st.fecha.slice(8, 10))}</strong>
+          <input type="date" id="nc-otra" min="${hoyIso}" value="${st.fecha}" aria-label="Elegir otra fecha">
+        </label>`;
+      $$('button.ag-dia', tira).forEach((b) => b.addEventListener('click', () => elegirFecha(b.dataset.fecha)));
+      const otra = $('#nc-otra');
+      otra.addEventListener('click', (e) => { try { otra.showPicker(); e.preventDefault(); } catch (_) { /* el navegador abre su selector */ } });
+      otra.addEventListener('change', () => { if (otra.value && otra.value >= hoyIso) elegirFecha(otra.value); });
+      const el = $('.ag-dia.elegido', tira);
+      if (el) el.scrollIntoView({ block: 'nearest', inline: 'center' });
+    };
+    const elegirFecha = (f) => {
+      if (f === st.fecha) return;
+      st.fecha = f; st.hora = null;
+      $('#ag-hoja-sobre').textContent = fechaTxt(f);
+      pintarFechas(); cargarHorasNc();
+    };
     const pintarServicios = () => {
       const pro = proPorId(st.pro);
       const lista = SERVICIOS.filter((s) => !pro || !pro.servicios.length || pro.servicios.includes(s.id));
@@ -461,9 +492,11 @@
       const caja = $('#nc-horas');
       if (!st.servicio) return;
       caja.innerHTML = '<span class="hora esqueleto"></span>'.repeat(6);
-      const r = await api(`/api/agenda/horarios?profesional_id=${st.pro}&servicio_id=${st.servicio}&fecha=${E.fecha}&modalidad=${st.donde}`);
+      const fecha = st.fecha;
+      const r = await api(`/api/agenda/horarios?profesional_id=${st.pro}&servicio_id=${st.servicio}&fecha=${fecha}&modalidad=${st.donde}`);
+      if (fecha !== st.fecha) return;     // cambiaron la fecha mientras cargaba
       if (!r.ok) { caja.innerHTML = `<p class="tenue">${esc(r.error || 'No se pudieron cargar las horas')}</p>`; return; }
-      if (!r.horarios.length) { caja.innerHTML = '<p class="tenue">No quedan horas libres este día para ese servicio.</p>'; st.hora = null; return; }
+      if (!r.horarios.length) { caja.innerHTML = '<p class="tenue">No quedan horas libres ese día para ese servicio. Prueba con otra fecha.</p>'; st.hora = null; return; }
       if (st.hora && !r.horarios.some((h) => h.hora === st.hora)) st.hora = null;
       caja.innerHTML = r.horarios.map((h) => `<button type="button" class="hora ${h.hora === st.hora ? 'elegida' : ''}" data-h="${h.hora}">${esc(h.txt.replace(' ', ' '))}</button>`).join('');
       $$('.hora', caja).forEach((b) => b.addEventListener('click', () => { st.hora = b.dataset.h; $$('.hora', caja).forEach((x) => x.classList.toggle('elegida', x === b)); }));
@@ -482,6 +515,7 @@
       if (st.donde === 'domicilio') form.direccion.focus();
       cargarHorasNc();      // a domicilio se deja el tiempo de trayecto entre citas
     }));
+    pintarFechas();
     pintarServicios();
     if (window.matchMedia('(min-width: 720px)').matches) form.nombre.focus();
     form.addEventListener('submit', async (e) => {
@@ -494,13 +528,15 @@
       if (st.donde === 'domicilio' && form.direccion.value.trim().length < 4) return fallo('Escribe la dirección del cliente.');
       const b = $('#nc-guardar'); b.disabled = true;
       const r = await api('/api/agenda/citas', { method: 'POST', body: JSON.stringify({
-        profesional_id: st.pro, servicio_id: st.servicio, fecha: E.fecha, hora: st.hora,
+        profesional_id: st.pro, servicio_id: st.servicio, fecha: st.fecha, hora: st.hora,
         nombre: form.nombre.value, telefono: form.telefono.value, modalidad: st.donde,
         direccion: form.direccion && st.donde === 'domicilio' ? form.direccion.value : '' }) });
       b.disabled = false;
       if (!r.ok) return fallo(r.error || 'No se pudo agendar');
-      aviso('Cita agendada');
-      cerrarHoja(); cargarDia(true); cargarDias();
+      aviso(st.fecha === E.fecha ? 'Cita agendada' : `Cita agendada para el ${fechaTxt(st.fecha).toLowerCase()}`);
+      const cambio = st.fecha !== E.fecha;
+      E.fecha = st.fecha;      // la agenda pasa al día de la cita nueva
+      cerrarHoja(); cargarDia(!cambio); cargarDias();
     });
   }
 
