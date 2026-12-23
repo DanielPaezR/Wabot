@@ -11,6 +11,7 @@ tipos que se aplican solas al reservar el servicio:
 inclusivas y se miden en la zona horaria del negocio; la cita debe ser a más tardar el último día de la promoción.
 """
 import io
+import json
 import re
 import secrets
 from datetime import date, datetime
@@ -221,6 +222,7 @@ def datos_pagina(negocio_id):
                        'duracion_txt': s['duracion_txt'], 'foto': s.get('foto')} for s in servicios],
         'profesionales': [{'id': p['id'], 'nombre': p['nombre'], 'slug': p.get('slug'), 'foto': p.get('foto')} for p in pros],
         'promociones': promociones_de(negocio_id),
+        'qr_diseno': qr_diseno_de(negocio_id),
     }
 
 
@@ -249,6 +251,106 @@ def qr():
     qr_.make_image(fill_color='black', back_color='white').save(buffer, format='PNG')
     buffer.seek(0)
     return send_file(buffer, mimetype='image/png', max_age=3600)
+
+
+# =============================================================================
+# QR con diseño: la imagen que le hicieron al negocio (con su marca), guardada para descargarla cuando quiera
+# =============================================================================
+
+QR_MAX_BYTES = 8 * 1024 * 1024
+_FORMATOS_QR = {'JPEG': 'jpg', 'PNG': 'png', 'WEBP': 'webp'}
+
+
+def _config_negocio(cur, negocio_id, bloquear=False):
+    cur.execute('SELECT configuracion FROM negocios WHERE id = %s' + (' FOR UPDATE' if bloquear else ''), (negocio_id,))
+    fila = cur.fetchone()
+    valor = (fila or {}).get('configuracion') if isinstance(fila, dict) else (fila[0] if fila else None)
+    if isinstance(valor, dict):
+        return dict(valor)
+    try:
+        return json.loads(valor or '{}') or {}
+    except (TypeError, ValueError):
+        return {}
+
+
+def qr_diseno_de(negocio_id):
+    """{'url', 'descarga'} del QR con diseño del negocio, o None."""
+    conn = db.get_db_connection()
+    try:
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        url = ((_config_negocio(cur, negocio_id).get('marketing') or {}).get('qr_diseno') or '').strip()
+    finally:
+        conn.close()
+    if not url.startswith('https://'):
+        return None
+    # Cloudinary entrega el archivo como descarga si se le pide en la URL
+    descarga = url.replace('/image/upload/', '/image/upload/fl_attachment/', 1) if '/image/upload/' in url else url
+    return {'url': url, 'descarga': descarga}
+
+
+def _subir(contenido, carpeta, nombre):
+    import importar_negocio
+    return importar_negocio.subir_cloudinary(contenido, carpeta, nombre)
+
+
+def _guardar_qr_diseno(negocio_id, url):
+    conn = db.get_db_connection()
+    try:
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        config = _config_negocio(cur, negocio_id, bloquear=True)
+        mk = dict(config.get('marketing') or {})
+        if url:
+            mk['qr_diseno'] = url
+        else:
+            mk.pop('qr_diseno', None)
+        config['marketing'] = mk
+        cur.execute('UPDATE negocios SET configuracion = %s WHERE id = %s', (json.dumps(config, ensure_ascii=False), negocio_id))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+@bp.route('/negocio/marketing/qr-diseno', methods=['POST'])
+def subir_qr_diseno():
+    negocio_id = _negocio_del_panel()
+    if not _csrf_ok():
+        return jsonify({'ok': False, 'error': 'Recarga la página e inténtalo de nuevo.'}), 403
+    archivo = request.files.get('imagen')
+    contenido = archivo.read(QR_MAX_BYTES + 1) if archivo else b''
+    if not contenido:
+        return jsonify({'ok': False, 'error': 'Elige la imagen de tu QR.'}), 400
+    if len(contenido) > QR_MAX_BYTES:
+        return jsonify({'ok': False, 'error': 'La imagen pesa más de 8 MB.'}), 400
+    try:
+        from PIL import Image
+        img = Image.open(io.BytesIO(contenido))
+        formato, ancho, alto = img.format, img.width, img.height
+        img.verify()
+    except Exception:
+        return jsonify({'ok': False, 'error': 'Ese archivo no es una imagen válida (usa JPG, PNG o WebP).'}), 400
+    if formato not in _FORMATOS_QR:
+        return jsonify({'ok': False, 'error': 'Usa una imagen JPG, PNG o WebP.'}), 400
+    if min(ancho, alto) < 300:
+        return jsonify({'ok': False, 'error': 'La imagen es muy pequeña: el QR no se podría escanear impreso.'}), 400
+    try:
+        url = _subir(contenido, f'wabot/negocio_{negocio_id}/marketing',
+                     f'qr-diseno-{datetime.now().strftime("%Y%m%d%H%M%S")}.{_FORMATOS_QR[formato]}')
+    except Exception as e:
+        print(f'⚠️ [marketing] no se pudo subir el QR con diseño: {e}')
+        url = None
+    if not url:
+        return jsonify({'ok': False, 'error': 'No se pudo guardar la imagen. Inténtalo de nuevo en un momento.'}), 502
+    _guardar_qr_diseno(negocio_id, url)
+    return jsonify({'ok': True, 'qr_diseno': qr_diseno_de(negocio_id)})
+
+
+@bp.route('/negocio/marketing/qr-diseno/quitar', methods=['POST'])
+def quitar_qr_diseno():
+    negocio_id = _negocio_del_panel()
+    if not _csrf_ok():
+        return jsonify({'ok': False, 'error': 'Recarga la página e inténtalo de nuevo.'}), 403
+    _guardar_qr_diseno(negocio_id, None)
+    return jsonify({'ok': True, 'qr_diseno': None})
 
 
 def _validar_promo(negocio_id, d):

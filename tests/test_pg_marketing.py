@@ -90,6 +90,36 @@ check('QR de un profesional', cli.get(f'/negocio/marketing/qr.png?ruta=/{SLUG}/a
 check('QR no sirve para páginas ajenas', cli.get('/negocio/marketing/qr.png?ruta=https://malo.com').status_code == 400
       and cli.get('/negocio/marketing/qr.png?ruta=/otro-negocio').status_code == 400)
 
+# ── QR con diseño (la subida a Cloudinary se simula) ──
+import io as _io
+from PIL import Image as _Img
+def _png(lado):
+    b = _io.BytesIO(); _Img.new('RGB', (lado, lado), 'white').save(b, 'PNG'); return b.getvalue()
+subidas = []
+MK._subir = lambda contenido, carpeta, nombre: (subidas.append((carpeta, nombre)) or f'https://res.cloudinary.com/demo/image/upload/v1/{carpeta}/{nombre}')
+def subir_qr(datos, nombre='qr.png', cliente=cli, hdr=H):
+    return cliente.post('/negocio/marketing/qr-diseno', data={'imagen': (_io.BytesIO(datos), nombre)}, headers=hdr, content_type='multipart/form-data')
+check('sin QR con diseño al empezar', MK.qr_diseno_de(NEG) is None and 'Subir mi QR con diseño' in html)
+check('QR con diseño pide CSRF', subir_qr(_png(600), hdr={}).status_code == 403)
+check('QR con diseño rechaza lo que no es imagen', subir_qr(b'no soy una imagen', 'x.png').status_code == 400)
+check('QR con diseño rechaza imágenes muy pequeñas', subir_qr(_png(120)).status_code == 400)
+sql("UPDATE negocios SET configuracion = %s WHERE id = %s", ('{"zona_prueba": "x"}', NEG))
+r = subir_qr(_png(800))
+q = (r.get_json() or {}).get('qr_diseno') or {}
+check('subir el QR con diseño', r.status_code == 200 and q.get('url', '').startswith('https://res.cloudinary.com/')
+      and '/image/upload/fl_attachment/' in q.get('descarga', '') and subidas and subidas[-1][0] == f'wabot/negocio_{NEG}/marketing', r.get_json())
+conf = sql("SELECT configuracion FROM negocios WHERE id=%s", (NEG,), uno=True)['configuracion']
+conf = conf if isinstance(conf, dict) else __import__('json').loads(conf)
+check('el QR con diseño se guarda sin borrar el resto de la configuración', conf.get('marketing', {}).get('qr_diseno') == q.get('url') and conf.get('zona_prueba') == 'x', conf.keys())
+check('la página de marketing trae el QR con diseño', q.get('url', '') in cli.get('/negocio/marketing').get_data(as_text=True))
+otro_qr = A.app.test_client()
+with otro_qr.session_transaction() as s:
+    s['usuario_id'] = 10; s['usuario_rol'] = 'propietario'; s['negocio_id'] = NEG + 100000; s['csrf_token'] = 'tok'
+otro_qr.post('/negocio/marketing/qr-diseno/quitar', headers=H)
+check('otro negocio no toca el QR con diseño', MK.qr_diseno_de(NEG) is not None)
+r = cli.post('/negocio/marketing/qr-diseno/quitar', headers=H)
+check('quitar el QR con diseño', r.status_code == 200 and MK.qr_diseno_de(NEG) is None)
+
 # ── crear promociones ──
 def guardar(**d):
     return cli.post('/negocio/marketing/promocion', json=d, headers=H)
