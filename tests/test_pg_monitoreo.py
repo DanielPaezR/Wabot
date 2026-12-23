@@ -30,6 +30,10 @@ if 'cloudinary.uploader' in sys.modules and not hasattr(sys.modules['cloudinary'
 
 import database as db
 import monitoreo as M
+# Sin el programador real en segundo plano: anota su latido al arrancar y, si lo hace justo después de que la prueba
+# borra los latidos, "sin latido" fallaba a veces. Aquí el latido lo controla la prueba.
+import scheduler as _programador
+_programador.iniciar_scheduler_en_segundo_plano = lambda: None
 import app as A
 
 ok = True

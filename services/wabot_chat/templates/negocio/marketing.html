@@ -44,6 +44,12 @@
     .qr-caja img { width: 100%; aspect-ratio: 1; image-rendering: pixelated; }
     .qr-caja span { color: #141312; font-weight: 700; font-size: 12.5px; text-align: center; }
     .acciones { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .qr-diseno { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 16px; align-items: center; margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--wb-line); }
+    .qr-diseno h3 { margin: 0 0 4px; font: 600 15.5px var(--wb-font); }
+    .qr-diseno .ayuda { margin: 0; }
+    .qr-diseno-img { width: 150px; aspect-ratio: 1; border-radius: 14px; object-fit: cover; background: var(--wb-surface-2); border: 1px dashed var(--wb-line-strong); display: grid; place-items: center; color: var(--wb-text-3); font-size: 12.5px; text-align: center; padding: 10px; }
+    img.qr-diseno-img { padding: 0; border-style: solid; cursor: zoom-in; }
+    @media (max-width: 560px) { .qr-diseno { grid-template-columns: 1fr; justify-items: start; } .qr-diseno-img { width: min(100%, 260px); } }
 
     /* promociones */
     .promos { display: grid; gap: 10px; }
@@ -146,6 +152,8 @@
         </div>
         <div class="qr-caja"><img id="qr" alt="Código QR"><span>Escanea y reserva</span></div>
       </div>
+      <div class="qr-diseno" id="qr-diseno"></div>
+      <input type="file" id="qr-diseno-archivo" accept="image/png,image/jpeg,image/webp" hidden>
     </section>
 
     <!-- 2. Promociones -->
@@ -268,6 +276,50 @@
     const blob = await (await fetch(qrDe(ruta()))).blob();
     descargarBlob(blob, `qr-${archivo(D.nombre)}.png`);
   });
+
+  // QR con diseño propio: lo suben una vez y queda aquí para descargarlo
+  function pintarQrDiseno() {
+    const q = D.qr_diseno;
+    $('#qr-diseno').innerHTML = q ? `
+      <a href="${esc(q.url)}" target="_blank" rel="noopener"><img class="qr-diseno-img" src="${esc(q.url)}" alt="Tu QR con diseño"></a>
+      <div>
+        <h3>Tu QR con diseño</h3>
+        <p class="ayuda">Guardado aquí para cuando lo quieras imprimir o compartir.</p>
+        <div class="acciones">
+          <a class="wb-btn wb-btn-primary" href="${esc(q.descarga)}" download>Descargar</a>
+          <button type="button" class="wb-btn wb-btn-ghost" id="qr-diseno-cambiar">Cambiar</button>
+          <button type="button" class="wb-btn wb-btn-ghost" id="qr-diseno-quitar">Quitar</button>
+        </div>
+      </div>` : `
+      <div class="qr-diseno-img">Sin diseño</div>
+      <div>
+        <h3>¿Te diseñaron un QR con tu marca?</h3>
+        <p class="ayuda">Súbelo y lo tienes siempre a mano para descargarlo. Revisa que al escanearlo abra tu página de reservas.</p>
+        <div class="acciones"><button type="button" class="wb-btn wb-btn-ghost" id="qr-diseno-cambiar">Subir mi QR con diseño</button></div>
+      </div>`;
+    $('#qr-diseno-cambiar').addEventListener('click', () => $('#qr-diseno-archivo').click());
+    const quitar = $('#qr-diseno-quitar');
+    if (quitar) quitar.addEventListener('click', async () => {
+      if (!confirm('¿Quitar tu QR con diseño? Podrás subirlo otra vez cuando quieras.')) return;
+      const r = await api('/negocio/marketing/qr-diseno/quitar');
+      if (!r.ok) return aviso(r.error || 'No se pudo quitar');
+      D.qr_diseno = null; pintarQrDiseno(); aviso('QR con diseño quitado');
+    });
+  }
+  $('#qr-diseno-archivo').addEventListener('change', async (e) => {
+    const f = e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    if (f.size > 8 * 1024 * 1024) return aviso('La imagen pesa más de 8 MB');
+    const boton = $('#qr-diseno-cambiar'); boton.disabled = true; boton.textContent = 'Subiendo…';
+    const fd = new FormData(); fd.append('imagen', f);
+    let r;
+    try {
+      r = await (await fetch('/negocio/marketing/qr-diseno', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': CSRF }, body: fd })).json();
+    } catch (err) { r = { ok: false, error: 'Sin conexión' }; }
+    if (!r.ok) { aviso(r.error || 'No se pudo subir'); pintarQrDiseno(); return; }
+    D.qr_diseno = r.qr_diseno; pintarQrDiseno(); aviso('QR con diseño guardado');
+  });
+  pintarQrDiseno();
 
   // Cartel para imprimir (A5 vertical a 150 ppp): nombre, "Escanea y reserva", QR grande y el enlace.
   $('#cartel').addEventListener('click', async () => {
